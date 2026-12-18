@@ -1,0 +1,2351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stories Studios">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-512.jpg">
+<title>Stories Studios Command Center</title>
+<style>
+/* =========================================================
+   1. DESIGN TOKENS & BASE
+   ========================================================= */
+:root{
+  --side:#14161b; --side2:#1e2129; --side-text:#c9ccd3;
+  --gold:#b8892b; --gold-d:#8f6a1f; --gold-l:#f7f0e1;
+  --bg:#f6f6f7; --card:#fff; --text:#1c1f26; --muted:#6b7280; --line:#e6e7ea;
+  --red:#b83a2e; --red-l:#fbeceb; --green:#2e7d4f; --green-l:#e8f4ed; --blue:#2c5fb3; --blue-l:#eaf0fa; --amber:#a86b00; --amber-l:#fdf3e1;
+  --radius:12px; --shadow:0 1px 2px rgba(16,24,40,.05),0 6px 18px rgba(16,24,40,.06);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);font-size:14px;line-height:1.5;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{margin:0 0 .4em;line-height:1.25}
+h1{font-size:22px;font-weight:700}
+h2{font-size:17px;font-weight:650}
+h3{font-size:15px;font-weight:650}
+h4{font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-top:1em}
+p{margin:0 0 .6em}
+a{color:var(--gold-d)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.nowrap{white-space:nowrap}
+.right{text-align:right}
+.hidden{display:none!important}
+
+/* =========================================================
+   2. LAYOUT: SIDEBAR + MAIN
+   ========================================================= */
+.app{display:flex;min-height:100vh}
+.sidebar{width:236px;flex-shrink:0;background:var(--side);color:var(--side-text);display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0;z-index:40;transition:transform .2s}
+.brand{padding:20px 18px 14px;border-bottom:1px solid #262a33}
+.brand .logo{font-weight:800;letter-spacing:.14em;color:#fff;font-size:13px}
+.brand .logo span{color:var(--gold)}
+.brand .sub{font-size:11px;color:#8b909b;margin-top:2px}
+.nav{flex:1;overflow-y:auto;padding:10px 8px}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;color:var(--side-text);text-decoration:none;font-size:13.5px;margin-bottom:2px;border-left:3px solid transparent}
+.nav a:hover{background:var(--side2);color:#fff}
+.nav a.active{background:var(--side2);color:#fff;border-left-color:var(--gold)}
+.nav svg{width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.side-foot{padding:12px;border-top:1px solid #262a33;font-size:12px}
+.side-foot .row{display:flex;gap:6px}
+.side-foot .btn{flex:1;background:var(--side2);color:#fff;border-color:#2c313b}
+.side-foot .btn:hover{background:#2a2e38}
+.backup-note{margin-top:8px;color:#8b909b;font-size:11px}
+.backup-note.stale{color:#e2b45a}
+.main{flex:1;margin-left:236px;min-width:0;background:#fbfbfb}
+.content{max-width:1280px;margin:0 auto;padding:24px 28px 60px}
+.topbar{display:none}
+.scrim{display:none}
+
+/* =========================================================
+   3. COMPONENTS
+   ========================================================= */
+.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.page-head p{margin:0}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+.card + .card{margin-top:16px}
+.grid > .card{margin-top:0}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.card-head h2,.card-head h3{margin:0}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mt{margin-top:16px}
+.stat .label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.stat .value{font-size:26px;font-weight:750;margin:4px 0 2px}
+.stat .hint{font-size:12px;color:var(--muted)}
+.progress{height:8px;background:#eef0f2;border-radius:99px;overflow:hidden;margin-top:8px}
+.progress > div{height:100%;background:var(--gold);border-radius:99px;transition:width .3s}
+.progress.ok > div{background:var(--green)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--text);font:inherit;font-weight:550;cursor:pointer;text-decoration:none;white-space:nowrap;line-height:1.2}
+.btn:hover{background:#f3f4f6}
+.btn-gold{background:var(--gold);border-color:var(--gold);color:#fff}
+.btn-gold:hover{background:var(--gold-d)}
+.btn-ghost{background:transparent}
+.btn-danger{color:var(--red)}
+.btn-danger:hover{background:var(--red-l)}
+.btn-sm{padding:5px 9px;font-size:12.5px;border-radius:7px}
+.btn.on{background:var(--gold-l);border-color:var(--gold);color:var(--gold-d)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:7px 12px;font:inherit;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--gold);color:#fff}
+
+input,select,textarea{font:inherit;color:inherit;padding:8px 10px;border:1px solid #d6d8dc;border-radius:8px;background:#fff;width:100%;min-width:0}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold-l);border-color:var(--gold)}
+textarea{resize:vertical;line-height:1.5}
+input[type=checkbox]{width:auto;accent-color:var(--gold)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters > *{width:auto;min-width:140px;flex:0 1 auto}
+.filters input[type=search]{min-width:200px;flex:1 1 220px}
+
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:600;background:#eef0f2;color:#4b5160;white-space:nowrap}
+.b-gold{background:var(--gold-l);color:var(--gold-d)}
+.b-green{background:var(--green-l);color:var(--green)}
+.b-red{background:var(--red-l);color:var(--red)}
+.b-blue{background:var(--blue-l);color:var(--blue)}
+.b-amber{background:var(--amber-l);color:var(--amber)}
+.b-dark{background:#22252d;color:#fff}
+
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:9px 10px;border-bottom:1px solid #f0f1f3;vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tfoot td{font-weight:700;border-top:2px solid var(--line)}
+.tbl input{padding:5px 7px;width:76px}
+.row-actions{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
+
+.list-item{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f0f1f3}
+.list-item:last-child{border-bottom:0}
+.list-item .grow{flex:1;min-width:0}
+.list-item .title{font-weight:600}
+.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px;background:#fcfcfd}
+
+.day-banner{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:16px 18px;border-radius:var(--radius);margin-bottom:16px;color:#fff;background:var(--side)}
+.day-banner.client{background:linear-gradient(135deg,#8f6a1f,#b8892b)}
+.day-banner .kind{font-size:12px;letter-spacing:.12em;font-weight:700;opacity:.85}
+.day-banner .big{font-size:20px;font-weight:750}
+
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+.check{display:inline-flex;align-items:center;gap:6px;font-weight:400;cursor:pointer}
+
+/* Rich text (business plan / SOP) */
+.rich ul,.rich ol{margin:.2em 0 .8em;padding-left:1.3em}
+.rich li{margin:.15em 0}
+.rich h4{margin-top:.8em}
+
+/* =========================================================
+   4. MODAL, CONFIRM, TOAST
+   ========================================================= */
+.modal{position:fixed;inset:0;background:rgba(15,17,22,.55);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;z-index:100;overflow-y:auto}
+.modal.open{display:flex}
+.modal-box{background:#fff;border-radius:14px;width:100%;max-width:640px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.modal-box.wide{max-width:900px}
+.modal-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.modal-head h2{margin:0}
+.modal-body{padding:18px 20px}
+.x{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--muted);padding:0 4px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:12.5px;font-weight:600;color:#3f4450}
+.field small{color:var(--muted);font-size:11.5px}
+.field.full,.full{grid-column:1/-1}
+.field.invalid input,.field.invalid select,.field.invalid textarea{border-color:var(--red);background:var(--red-l)}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.warn{padding:10px 12px;border-radius:8px;background:var(--red-l);color:var(--red);font-weight:600;font-size:13px}
+.note{padding:10px 12px;border-radius:8px;background:var(--gold-l);color:#5b4513;font-size:13px}
+#confirm{z-index:120}
+#confirm .modal-box{max-width:420px;margin-top:12vh}
+.toasts{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:200;pointer-events:none}
+.toast{background:#1c1f26;color:#fff;padding:11px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13.5px;border-left:4px solid var(--gold);animation:tin .2s ease-out;max-width:340px}
+.toast.error{border-left-color:#e25c4f}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* =========================================================
+   5. MODULE-SPECIFIC
+   ========================================================= */
+/* Calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cal .dow{background:#f7f7f8;padding:6px 8px;font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--line)}
+.cal .day{min-height:104px;padding:6px;border-right:1px solid #f0f1f3;border-bottom:1px solid #f0f1f3;cursor:pointer;background:#fff;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal .day:nth-child(7n){border-right:0}
+.cal .day:hover{background:#fcfaf5}
+.cal .day.other{background:#fafafa;color:#b0b4bb}
+.cal .day.prod .num::after{content:"PROD";font-size:9px;margin-left:5px;color:var(--gold-d);font-weight:700;letter-spacing:.05em}
+.cal .day.today .num{background:var(--gold);color:#fff;border-radius:99px;padding:0 7px}
+.cal .num{font-size:12px;font-weight:700;align-self:flex-start}
+.chip{display:block;width:100%;text-align:left;border:0;border-left:3px solid #9aa0aa;background:#f3f4f6;padding:2px 6px;border-radius:5px;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.chip.st-Idea{border-left-color:#9aa0aa}
+.chip.st-Draft{border-left-color:var(--amber);background:var(--amber-l)}
+.chip.st-Ready{border-left-color:var(--blue);background:var(--blue-l)}
+.chip.st-Scheduled{border-left-color:var(--gold);background:var(--gold-l)}
+.chip.st-Posted{border-left-color:var(--green);background:var(--green-l);color:#4a6b57}
+.more{font-size:11px;color:var(--muted)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.wk-col{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.wk-col.prod{background:#fbf8f1;border-color:#ecdcb8}
+.wk-col.today{box-shadow:0 0 0 2px var(--gold)}
+.wk-head{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
+.wk-head b{font-size:13px}
+.block{font-size:11.5px;padding:5px 7px;background:#fff;border:1px solid #efe4cb;border-radius:6px}
+.block b{display:block;color:var(--gold-d);font-size:11px}
+.booking{border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:#fff;cursor:pointer;font-size:12.5px}
+.booking:hover{border-color:var(--gold)}
+.booking.rush{border-color:#e6b3ad;background:var(--red-l)}
+.post-card{border:1px solid var(--line);border-left:3px solid #9aa0aa;border-radius:8px;padding:7px 8px;font-size:12px;cursor:pointer;background:#fff}
+.post-card.st-Draft{border-left-color:var(--amber)}
+.post-card.st-Ready{border-left-color:var(--blue)}
+.post-card.st-Scheduled{border-left-color:var(--gold)}
+.post-card.st-Posted{border-left-color:var(--green);opacity:.75}
+
+/* Documents */
+.drop{border:2px dashed #d6d8dc;border-radius:12px;padding:26px;text-align:center;color:var(--muted);background:#fcfcfd;cursor:pointer;transition:.15s}
+.drop.over{border-color:var(--gold);background:var(--gold-l);color:var(--gold-d)}
+.doc-icon{width:40px;height:40px;border-radius:9px;background:var(--gold-l);color:var(--gold-d);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;flex-shrink:0;text-transform:uppercase}
+
+/* Chart */
+.chart svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
+/* Tasks */
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #f0f1f3}
+.task:last-child{border-bottom:0}
+.task input[type=checkbox]{margin-top:3px;width:17px;height:17px;cursor:pointer}
+.task.done .title{text-decoration:line-through;color:var(--muted)}
+.pos{color:var(--green);font-weight:650}
+.neg{color:var(--red);font-weight:650}
+
+/* =========================================================
+   6. RESPONSIVE
+   ========================================================= */
+@media (max-width:1100px){ .g4{grid-template-columns:repeat(2,minmax(0,1fr))} .week{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (max-width:900px){
+  .sidebar{transform:translateX(-100%)}
+  body.nav-open .sidebar{transform:none}
+  body.nav-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:35}
+  .main{margin-left:0}
+  .topbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:30;background:var(--side);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+  .topbar button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;padding:0 4px}
+  .topbar .logo{font-weight:800;letter-spacing:.12em;font-size:12px}
+  .topbar .logo span{color:var(--gold)}
+  .content{padding:16px 14px 60px}
+  .g2,.g3{grid-template-columns:1fr}
+  .week{grid-template-columns:1fr}
+  .cal .day{min-height:64px;padding:3px}
+  .cal .chip{font-size:0;height:6px;padding:0;border-left-width:0;border-radius:3px}
+  .cal .chip.st-Idea{background:#9aa0aa}.cal .chip.st-Draft{background:var(--amber)}.cal .chip.st-Ready{background:var(--blue)}.cal .chip.st-Scheduled{background:var(--gold)}.cal .chip.st-Posted{background:var(--green)}
+  .cal .day.prod .num::after{content:"•"}
+}
+@media (max-width:560px){
+  .g4{grid-template-columns:1fr 1fr}
+  .form-grid{grid-template-columns:1fr}
+  .stat .value{font-size:21px}
+  h1{font-size:19px}
+  .filters > *{flex:1 1 140px}
+  .toasts{left:14px;right:14px;bottom:14px}
+  .modal{padding:10px}
+}
+
+/* =========================================================
+   7. PRINT (Business Plan print view)
+   ========================================================= */
+@media print{
+  .sidebar,.topbar,.no-print,.toasts,.modal{display:none!important}
+  .main{margin:0;background:#fff}
+  .content{padding:0;max-width:none}
+  body{background:#fff;font-size:12pt}
+  .card{box-shadow:none;border:0;border-bottom:1px solid #ccc;border-radius:0;padding:12px 0;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar navigation -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">STORIES <span>STUDIOS</span></div>
+      <div class="sub">Command Center</div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="row">
+        <button class="btn btn-sm" data-act="exportData">Export Data</button>
+        <button class="btn btn-sm" data-act="importPick">Import Data</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+      <div class="backup-note" id="backupNote"></div>
+    </div>
+  </aside>
+  <div class="scrim" data-act="closeNav"></div>
+
+  <main class="main">
+    <div class="topbar">
+      <button data-act="openNav" aria-label="Open menu">&#9776;</button>
+      <div class="logo">STORIES <span>STUDIOS</span></div>
+    </div>
+    <div class="content" id="view"></div>
+  </main>
+</div>
+
+<!-- Generic modal -->
+<div class="modal" id="modal" role="dialog" aria-modal="true">
+  <div class="modal-box" id="modalBox">
+    <div class="modal-head"><h2 id="modalTitle"></h2><button class="x" data-act="closeModal" aria-label="Close">&times;</button></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Confirm dialog (separate so it can sit on top of a form) -->
+<div class="modal" id="confirm" role="alertdialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-head"><h2>Please confirm</h2></div>
+    <div class="modal-body">
+      <p id="confirmMsg"></p>
+      <div class="modal-actions">
+        <button class="btn" id="confirmNo">Cancel</button>
+        <button class="btn btn-gold" id="confirmYes" style="background:var(--red);border-color:var(--red)">Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   1. CONSTANTS (business vocabulary)
+   ========================================================= */
+const STORE_KEY = 'ssc_data_v1';
+const DATA_VERSION = 1;
+
+const PILLARS = ['Podcast','Real Estate Media','DBPR','Florida Bar','Board of Medicine','Christmas Photos','HDR Photography','Studio Life'];
+const PLATFORMS = ['TikTok','Facebook','Instagram','YouTube','Spotify','Apple Podcasts','LinkedIn','Nextdoor','Facebook Groups'];
+const ACCOUNTS = ['Steven Rivera','Stories Studios'];
+const ACCOUNT_HANDLES = {'Steven Rivera':'@stevenrivera_official','Stories Studios':'@storiesstudiosmedia'};
+const POST_STATUS = ['Idea','Draft','Ready','Scheduled','Posted'];
+const INDUSTRIES = [
+  {name:'Real Estate', obj:'Generate buyers and sellers'},
+  {name:'Attorneys (Florida Bar)', obj:'Establish expertise and consultations'},
+  {name:'Medical (Board of Medicine)', obj:'Build patient trust and appointments'},
+  {name:'Contractors', obj:'Generate estimates and projects'},
+  {name:'Restaurants', obj:'Drive reservations and visits'},
+  {name:'Salons', obj:'Generate appointments and repeat customers'},
+  {name:'Financial Professionals', obj:'Build credibility and qualified inquiries'},
+  {name:'Yacht Brokers', obj:'Generate qualified buyers'},
+  {name:'Architects', obj:'Showcase portfolios and attract projects'},
+  {name:'Insurance Agents', obj:'Educate and generate policy inquiries'},
+];
+const INDUSTRY_NAMES = INDUSTRIES.map(i => i.name);
+const PROSPECT_STATUS = ['New','In Sequence','Replied','Meeting Set','Client','Not Interested'];
+const TOUCH_TYPES = ['Letter','Social','Call/Text','Email','Pop-by'];
+// Suggested type for touch 1..8. Only a default; you pick the real type when logging.
+const CADENCE = ['Letter','Social','Call/Text','Email','Pop-by','Letter','Call/Text','Email'];
+const SEQUENCE_LENGTH = 8;
+const CYCLES_PER_YEAR = 26;            // biweekly payroll
+const BIWEEKLY_TO_MONTH = 26 / 12;     // 1 biweekly amount = 2.1667 monthly
+const DOC_CATS = ['Contracts','SOPs','Scripts','Marketing','Financial','Legal','Client Files','Other'];
+const SOP_STATUS = ['Draft','Approved','Active'];
+const TASK_AREAS = ['Studio Build-Out','Marketing','Outreach','Content','Admin','Money'];
+const PRIORITIES = ['High','Medium','Low'];
+const TASK_STATUS = ['To Do','In Progress','Done'];
+const BOOKING_STATUS = ['Inquiry','Booked','Completed','Cancelled'];
+const PRODUCTION_DOWS = [1,3,5]; // Mon, Wed, Fri
+const DOW_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const OFFICE_HOURS = '11:00 AM – 4:00 PM';
+const PROD_BLOCKS = [
+  ['5:00 AM','Wake · run at Sims Park · gym 1 hr · meditate 10 min · shower · breakfast · read & study'],
+  ['9:00 AM','Downtown New Port Richey photo/video content, then studio'],
+  ['By 10:30 AM','Record a tight 2–3 min podcast, edit and post'],
+  ['11:00 AM – 4:00 PM','Office hours (posted on the door)'],
+  ['12:30 – 2:30 PM','Record 4 talking heads: Real Estate Media, DBPR, Florida Bar, Board of Medicine'],
+  ['~2:30 PM','20-minute walk break, then go live on Facebook'],
+  ['3:00 – 6:00 PM','Edit the 4 videos to 30–60s: music, color, text, stock footage'],
+  ['6:00 – 7:00 PM','Prep videos for next-day posting · create shorts with Opus Clip'],
+  ['10:30 PM','Bed'],
+];
+const SERVICES = ['HDR Real Estate Photography + Drone + 2D Floor Plan','Christmas Family Photos','Talking-Head Video Package','Guest Podcast Episode','Headshots','Brand Photo Session'];
+const SCENARIOS = {
+  conservative: {label:'Conservative', months:[5,7,9,10,10,10,10,10,10,10,10,10]},
+  target:       {label:'Target',       months:[8,12,15,15,15,15,15,15,15,15,15,15]},
+  stretch:      {label:'Stretch',      months:[10,15,20,20,20,20,20,20,20,20,20,20]},
+};
+
+const INVEST_STRATEGY =
+`Not financial advice. This is a savings system for setting money aside. Confirm tax and account choices with a CPA or licensed advisor.
+
+## Order of operations, every payroll (every 2 weeks)
+1. Cover operating costs first: rent, utilities, software, ads, your ADP payroll and the ADP fee.
+2. Only what is left (the surplus) gets divided. If revenue did not cover costs this cycle, invest $0 and skip.
+3. Tax reserve: a set % of the surplus goes to a separate savings account. Never invest it.
+4. Business emergency fund: fill to 3 months of expenses in a high-yield savings account. Once full, its share moves to investing automatically.
+5. Short-term goal fund (optional): money needed within about 3 years (equipment, a vehicle, a new venture) stays in cash, a high-yield savings account or Treasury bills, not stocks.
+6. Long-term investing (5+ years): automatic contribution on every payroll date.
+7. Cash buffer: whatever is left stays in the business account to smooth slow months.
+
+## Long-term investing rules
+- Contribute on the same day every cycle (dollar-cost averaging), no market timing.
+- Prefer broad, low-cost, diversified index funds over individual stocks.
+- Use tax-advantaged retirement accounts first, then a regular brokerage account.
+- Raise the investing % when shoots are consistently above target; never lower the tax reserve to invest more.
+- Review the percentages every quarter in the Numbers Log.
+
+## Accounts to ask your CPA about
+- ADP retirement plan (shows $0 on your payroll today): contributions come straight out of payroll.
+- Solo 401(k) or SEP IRA: built for business owners; which one fits depends on your entity and payroll setup.
+- Roth or Traditional IRA.
+- Moving money from the business to personal investing is an owner draw or distribution. Have the CPA confirm how to book it.`;
+
+/* Email 8x8: one master sequence + per-industry variables. {{merge_fields}} are filled per prospect. */
+const EMAIL_SEQ_DEFAULT = [
+  {subject:'{{first_name}}, a content idea for {{business}}', body:
+`Hi {{first_name}},
+
+I'm Steven Rivera, creative director at Stories Studios on US 19 in New Port Richey. We work with licensed professionals, and right now I'm focused on {{industry_label}} in Pasco County.
+
+Here's what's different: every client gets a free marketing strategy built for their industry, plus a high volume of content from one shoot: different outfits, settings and messages, enough to post for weeks.
+
+{{video_line}}Would a 15-minute call this week be worth it to see what that could look like for {{business}}?
+
+{{signature}}`},
+  {subject:'A video idea for {{business}} (free to use)', body:
+`Hi {{first_name}},
+
+One idea, no strings: {{content_idea}}.
+
+For {{industry_label}}, that kind of video does one job well: it helps {{audience}} feel like they know you before they ever call. That is what drives {{outcome}}.
+
+If you'd like, I'll sketch out three more ideas like this as part of a free strategy. Just reply "ideas".
+
+{{signature}}`},
+  {subject:'One shoot, eight weeks of posts', body:
+`Hi {{first_name}},
+
+Most {{industry_label}} I talk to know they should post video. The problem is time.
+
+Here's how we solve it: one session at the studio, several outfits and settings, and a list of messages written for your {{audience}}. We edit it into short videos with captions, music and graphics, so you have weeks of content ready to schedule.
+
+Want me to map out what your first eight weeks would look like?
+
+{{signature}}`},
+  {subject:'Come see the studio', body:
+`Hi {{first_name}},
+
+Stories Studios is at {{address}}, at the entrance to downtown New Port Richey. Office hours are Monday, Wednesday and Friday, 11 AM to 4 PM.
+
+If you're nearby, stop in. I'll show you the sets, the lighting and a few videos we've made for other licensed professionals. Ten minutes is enough to see if it's a fit.
+
+You can also look around first: {{website}}
+
+{{signature}}`},
+  {subject:'What the free strategy includes', body:
+`Hi {{first_name}},
+
+I mentioned a free marketing strategy. Here's what you'd get for {{business}}:
+
+- Which platforms matter most for reaching {{audience}} in Pasco County
+- A posting rhythm you can keep up with
+- Four video topics written for your industry
+- How to turn one shoot into weeks of posts
+
+No cost and no obligation. Reply "strategy" and I'll put it together.
+
+{{signature}}`},
+  {subject:'What {{audience}} check before they call', body:
+`Hi {{first_name}},
+
+Before {{audience}} pick up the phone, most of them look you up: your website, your Google profile, your social pages.
+
+When they find a clear, professional video of you, they already know your face and how you explain things. That trust is what turns a search into {{outcome}}.
+
+More on how we approach this for {{industry_label}}: {{landing_page}}
+
+{{signature}}`},
+  {subject:'Straight answer on pricing', body:
+`Hi {{first_name}},
+
+Our services run $250 to $600 depending on what you need, and every client gets the free marketing strategy with it.
+
+Most {{industry_label}} start with one session to see the results, then decide how often they want new content.
+
+If a quick quote would help, reply with what you have in mind and I'll send numbers.
+
+{{signature}}`},
+  {subject:'Should I close your file?', body:
+`Hi {{first_name}},
+
+I've reached out a few times about video and photo content for {{business}} and haven't heard back, which usually means the timing isn't right.
+
+This is my last email. If things change, I'm at {{phone}} or {{website}}, and the free strategy offer stands.
+
+Wishing you a strong year ahead.
+
+{{signature}}`},
+];
+const EMAIL_INDUSTRY_DEFAULT = {
+  'Real Estate': {label:'real estate agents', audience:'buyers and sellers', outcome:'more listing appointments and buyer calls', idea:'a 60-second neighborhood tour that answers "what is it like to live here?"'},
+  'Attorneys (Florida Bar)': {label:'attorneys', audience:'potential clients', outcome:'more consultations', idea:'a short video answering the question clients ask most in a first consultation'},
+  'Medical (Board of Medicine)': {label:'medical practices', audience:'patients', outcome:'more booked appointments', idea:'a provider introduction video that explains what a first visit looks like'},
+  'Contractors': {label:'contractors', audience:'homeowners', outcome:'more estimate requests', idea:'a before-and-after walkthrough of a finished job, narrated by you'},
+  'Restaurants': {label:'restaurants', audience:'diners', outcome:'more reservations and walk-ins', idea:'a 30-second kitchen-to-table video of your signature dish'},
+  'Salons': {label:'salons', audience:'clients', outcome:'more bookings and repeat visits', idea:'a transformation reel with the stylist explaining the technique'},
+  'Financial Professionals': {label:'financial professionals', audience:'prospective clients', outcome:'more qualified inquiries', idea:'a plain-English explainer on the one question clients always ask you'},
+  'Yacht Brokers': {label:'yacht brokers', audience:'buyers', outcome:'more qualified buyer inquiries', idea:'a cinematic walkthrough with drone shots on the water'},
+  'Architects': {label:'architects', audience:'clients', outcome:'more project inquiries', idea:'a project story: the brief, the design, and the finished space'},
+  'Insurance Agents': {label:'insurance agents', audience:'families and business owners', outcome:'more policy inquiries', idea:'a 60-second video on what most people get wrong about their coverage'},
+};
+
+/* =========================================================
+   2. UTILITIES
+   ========================================================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const money = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(num(n))).toLocaleString();
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const todayStr = () => ymd(new Date());
+const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
+const ym = s => String(s || '').slice(0, 7);
+const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const isProductionDate = s => isDate(s) && PRODUCTION_DOWS.includes(parseYmd(s).getDay());
+const fmtDate = s => isDate(s) ? parseYmd(s).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'}) : '—';
+const fmtShort = s => isDate(s) ? parseYmd(s).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}) : '—';
+const monthLabel = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString(undefined, {month:'short', year:'numeric'}); };
+const fmtTime = t => { if (!/^\d{2}:\d{2}/.test(t || '')) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; };
+const fmtStamp = iso => iso ? new Date(iso).toLocaleString(undefined, {month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'}) : '—';
+const fmtBytes = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+const sortBy = (arr, fn) => [...arr].sort((a, b) => { const x = fn(a), y = fn(b); return x < y ? -1 : x > y ? 1 : 0; });
+const options = (list, sel, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') + list.map(o => `<option value="${esc(o)}" ${o === sel ? 'selected' : ''}>${esc(o)}</option>`).join('');
+const statusBadge = (s) => {
+  const map = {Idea:'', Draft:'b-amber', Ready:'b-blue', Scheduled:'b-gold', Posted:'b-green',
+    New:'b-blue', 'In Sequence':'b-gold', Replied:'b-amber', 'Meeting Set':'b-amber', Client:'b-green', 'Not Interested':'',
+    Approved:'b-blue', Active:'b-green', 'To Do':'', 'In Progress':'b-amber', Done:'b-green',
+    Inquiry:'b-blue', Booked:'b-gold', Completed:'b-green', Cancelled:'b-red', High:'b-red', Medium:'b-amber', Low:''};
+  return `<span class="badge ${map[s] || ''}">${esc(s)}</span>`;
+};
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  toast('Caption copied to clipboard');
+}
+/* Lightweight text formatting: "## Heading", "- bullet", "1. step", blank line = paragraph */
+function renderRich(text) {
+  const lines = String(text || '').split('\n'); let html = '', list = null;
+  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (/^##\s+/.test(line)) { close(); html += `<h4>${esc(line.replace(/^##\s+/, ''))}</h4>`; }
+    else if (/^\s*[-•]\s+/.test(line)) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${esc(line.replace(/^\s*[-•]\s+/, ''))}</li>`; }
+    else if (/^\s*\d+[.)]\s+/.test(line)) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${esc(line.replace(/^\s*\d+[.)]\s+/, ''))}</li>`; }
+    else if (!line.trim()) { close(); }
+    else { close(); html += `<p>${esc(line)}</p>`; }
+  }
+  close(); return html;
+}
+
+/* =========================================================
+   3. STORAGE
+   - Structured data  -> localStorage (key: ssc_data_v1)
+   - Uploaded files   -> IndexedDB (db: ssc_files). localStorage caps at ~5 MB,
+     so storing PDFs/images there would break saving quickly.
+   ========================================================= */
+let S = null;
+
+function load() {
+  try { S = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { S = null; }
+  if (!S || typeof S !== 'object' || S.version !== DATA_VERSION) { S = seed(); persist(); }
+  S = normalize(S);
+  persist();
+}
+function persist() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); return true; }
+  catch (e) { toast('Save failed: browser storage is full or blocked. Export a backup now.', 'error'); return false; }
+}
+/* save(msg): persist + toast. Every user-facing change goes through here. */
+function save(msg) { if (persist() && msg) toast(msg); updateBackupNote(); }
+
+/* One-time data upgrades. Each runs once per browser, then is recorded in meta.migrations. */
+function runMigrations(d) {
+  const done = d.meta.migrations, now = new Date().toISOString();
+  if (!done.includes('2026-12-payroll')) {
+    if (!d.proj.expenses.some(e => e.tag === 'payroll')) d.proj.expenses.push({id:uid(), tag:'payroll', name:'Owner payroll (ADP cash required)', amt:416.07, freq:'biweekly'});
+    if (!d.proj.expenses.some(e => e.tag === 'adp')) d.proj.expenses.push({id:uid(), tag:'adp', name:'ADP processing fee', amt:85, freq:'biweekly'});
+    const ex = d.plan.find(x => x.id === 'expenses');
+    if (ex && !/payroll/i.test(ex.content)) { ex.content += `\n\n## Payroll (every 2 weeks, via ADP)\n- Owner payroll cash required: $416.07 per run ($346.31 net deposit + $69.76 payroll taxes)\n- ADP processing: $85 per run\n- Monthly equivalent: about $1,086 (26 runs per year = $13,028/yr)\n- New fixed total: about $2,383/month; break-even about 6 shoots at $425`; ex.updated = now; }
+    if (!d.plan.some(x => x.id === 'invest')) d.plan.push({id:'invest', title:'Investment Strategy', updated: now, content: INVEST_STRATEGY});
+    const T = (title, notes) => ({id:uid(), title, area:'Money', priority:'High', due:'', status:'To Do', notes, created: now});
+    d.tasks.push(
+      T('Open separate accounts: tax reserve, emergency fund, investing', 'Pay & Invest tells you how much goes into each every payroll.'),
+      T('Confirm tax reserve % and entity setup with a CPA', 'Default is 25% of profit. Also ask which retirement account fits (ADP plan, Solo 401(k), SEP IRA).'),
+      T('Price-check payroll processing', '$85 per run = $2,210/yr, about 20% of what the payroll itself costs. Compare single-employee payroll providers.'));
+    done.push('2026-12-payroll');
+  }
+}
+
+/* Fill in any missing collections so older/imported data never crashes the UI */
+function normalize(d) {
+  const base = seed(true);
+  for (const k of Object.keys(base)) if (d[k] === undefined) d[k] = base[k];
+  ['posts','prospects','sops','bookings','tasks','docs','templates'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  d.proj = Object.assign({}, base.proj, d.proj || {});
+  if (!Array.isArray(d.proj.months) || d.proj.months.length !== 12) d.proj.months = [...SCENARIOS.target.months];
+  if (!Array.isArray(d.proj.expenses)) d.proj.expenses = base.proj.expenses;
+  d.meta = Object.assign({dismissedTpl: [], migrations: []}, d.meta || {});
+  if (!Array.isArray(d.meta.migrations)) d.meta.migrations = [];
+  d.invest = Object.assign({}, base.invest, d.invest || {});
+  d.email = Object.assign({}, base.email, d.email || {});
+  d.email.settings = Object.assign({}, base.email.settings, d.email.settings || {});
+  if (!Array.isArray(d.email.templates) || d.email.templates.length !== 8) d.email.templates = base.email.templates;
+  d.email.industries = Object.assign({}, base.email.industries, d.email.industries || {});
+  if (!Array.isArray(d.invest.log)) d.invest.log = [];
+  d.proj.expenses.forEach(e => { if (!e.freq) e.freq = 'monthly'; });
+  runMigrations(d);
+  if (!Array.isArray(d.meta.dismissedTpl)) d.meta.dismissedTpl = [];
+  d.prospects.forEach(p => { if (!Array.isArray(p.history)) p.history = []; if (!p.seq || typeof p.seq !== 'object') p.seq = {enrolled:false, step:0, nextDue:'', lastSent:''}; p.touch = Math.max(0, Math.min(SEQUENCE_LENGTH, num(p.touch))); });
+  return d;
+}
+
+const FileDB = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('ssc_files', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('files');
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('files', mode); const req = fn(t.objectStore('files'));
+      t.oncomplete = () => res(req ? req.result : undefined);
+      t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  },
+  put(id, blob) { return this.run('readwrite', s => s.put(blob, id)); },
+  get(id) { return this.run('readonly', s => s.get(id)); },
+  del(id) { return this.run('readwrite', s => s.delete(id)); },
+  clear() { return this.run('readwrite', s => s.clear()); },
+};
+
+/* =========================================================
+   4. SEED DATA (your real business info)
+   ========================================================= */
+function seed(skeletonOnly) {
+  const now = new Date().toISOString();
+  const sec = (id, title, content) => ({id, title, content, updated: now});
+  const d = {
+    version: DATA_VERSION,
+    meta: {created: now, lastExport: null, dismissedTpl: []},
+    business: {name:'Stories Studios', owner:'Steven Rivera', title:'Creative Director', address:'6510 US Hwy 19, New Port Richey, FL 34652', phone:'360-815-4825', website:'storiesstudiosmedia.com'},
+    plan: [], proj: {
+      ticket: 425, shoots: 15, adSpend: 0, conv: 5, start: '2027-01', scenario: 'target',
+      months: [...SCENARIOS.target.months],
+      expenses: [{id:uid(),name:'Rent',amt:1000},{id:uid(),name:'Electricity',amt:170},{id:uid(),name:'Insurance',amt:30},{id:uid(),name:'CapCut',amt:20},{id:uid(),name:'Lightroom',amt:17},{id:uid(),name:'Internet',amt:60}],
+    },
+    docs: [], posts: [], prospects: [], sops: [], bookings: [], tasks: [], templates: [], numbers: {},
+    invest: {
+      payAnchor: '2026-12-18', netPay: 346.31, payTaxes: 69.76,
+      taxPct: 25, emergencyPct: 30, goalPct: 0, investPct: 40, emergencyMonths: 3,
+      startEmergency: 0, goalName: 'Short-term goal fund', goalTarget: 0, log: [],
+    },
+    email: {
+      settings: {senderName:'Steven Rivera', dailyLimit: 25, landingDefault:'https://storiesstudiosmedia.com'},
+      templates: EMAIL_SEQ_DEFAULT.map((t, i) => ({id:'e' + (i + 1), ...t})),
+      industries: Object.fromEntries(Object.entries(EMAIL_INDUSTRY_DEFAULT).map(([k, v]) => [k, {...v, landing:''}])),
+    },
+  };
+  if (skeletonOnly) return d;
+
+  d.plan = [
+    sec('pitch','Pitch',
+`## Company
+Stories Studios: videography and photography studio at 6510 US Hwy 19, New Port Richey, FL 34652.
+storiesstudiosmedia.com · 360-815-4825 · Steven Rivera, Creative Director
+
+## Elevator pitch
+Stories Studios is the go-to place for licensed professionals. The number one place for licensed professionals for video and photo needs.
+
+## Goal
+Become the most successful videography and photography business in Pasco County, Florida.
+
+## Differentiator
+- Every client gets a free marketing strategy for their content, built for their specific industry.
+- High-quality content in high volume: different outfits, different settings, different messages for one industry.
+- Prospects are nurtured over six to eight weeks.`),
+    sec('weekly','Weekly Model',
+`## Production days: Monday, Wednesday, Friday
+- No client work.
+- Office hours 11:00 AM to 4:00 PM, posted on the door.
+- Any client job that interferes with a production day is a rush order and costs extra.
+
+## Client days: Tuesday, Thursday, Saturday, Sunday
+- Client shoots and deliveries.
+- Guest podcast episodes.
+
+## Social accounts
+- @stevenrivera_official (personal): podcast.
+- @storiesstudiosmedia (Stories Studios): everything else.
+- Platforms: TikTok, Facebook, Instagram, YouTube, Spotify, Apple Podcasts, LinkedIn, Nextdoor, Facebook groups.`),
+    sec('production','Production Day',
+PROD_BLOCKS.map(b => `- ${b[0]}: ${b[1]}`).join('\n')),
+    sec('services','Services and Pricing',
+`## Pricing range
+- Services are priced $250 to $600 each.
+- Every service gets its own SOP.
+- Average ticket used for planning: $425.
+
+## Current offers
+- HDR real estate photography with drone and 2D floor plan.
+- Christmas family photos: $300 Monday to Thursday, $320 Friday to Sunday, through December 20.
+
+## Rush orders
+- Any client job on a production day (Mon/Wed/Fri) is a rush order with an added fee.`),
+    sec('expenses','Expenses',
+`## Monthly fixed expenses
+- Rent: $1,000
+- Electricity: $170
+- Insurance: $30
+- CapCut: $20
+- Lightroom: $17
+- Internet: $60
+- Total: $1,297 per month, plus ad spend (to be decided)
+
+## Targets
+- Break-even: about 4 shoots per month at a $425 average ticket.
+- Target: 15 shoots per month.
+- Ramp: January 2027 = 8 shoots, February 2027 = 12, March 2027 = 15.`),
+    sec('outreach','Outreach System',
+`Cold outreach is the highest-return system. Source: all active Florida DBPR license records.
+
+## Cadence
+- 8 touches in 8 weeks per prospect.
+- Mix of mailed letters, social outreach, call/text, email, and in-person pop-bys.
+
+## Every touch shows credible material
+- Outside close-up of the studio
+- Inside shots
+- Work samples
+- Website link
+- A personal talking-head video speaking to that licensee`),
+    sec('industries','Industries',
+INDUSTRIES.map((i, n) => `${n + 1}. ${i.name}: ${i.obj.toLowerCase()}`).join('\n')),
+    sec('needs','Needs List',
+`- Main website update
+- Four landing pages: DBPR, Florida Bar, Board of Medicine, Real Estate Media
+- High-quality business cards
+- AI tracker for the business
+- Blog posts supporting video/photo services
+- Stories Studios sign installed
+- Printed marketing materials to leave at businesses
+- Vinyl window letters produced and installed`),
+    sec('teaching','Teaching',
+`- Teach photography classes twice a month at the studio.
+- Record myself teaching from a curriculum I create.
+- Recordings become content (podcast clips, shorts, YouTube lessons).`),
+  ];
+
+  /* Recurring social templates. days = posting days (0=Sun … 6=Sat) */
+  const thPlatforms = ['TikTok','Instagram','Facebook','YouTube','LinkedIn'];
+  d.templates = [
+    {id:'tpl_podcast', active:true, title:'Production-day podcast (2–3 min)', pillar:'Podcast', account:'Steven Rivera', days:[1,3,5], time:'10:15', status:'Draft',
+      platforms:['Spotify','Apple Podcasts','YouTube','TikTok','Instagram','Facebook'], caption:'New episode is live. [Topic in one line]. Full episode on Spotify and Apple Podcasts.'},
+    {id:'tpl_th_re', active:true, title:'Talking head: Real Estate Media (prepped prior evening)', pillar:'Real Estate Media', account:'Stories Studios', days:[2,4,6], time:'09:00', status:'Draft', platforms:thPlatforms,
+      caption:'Agents: listings with HDR photos, drone and a floor plan get more clicks. Book your next listing shoot at storiesstudiosmedia.com'},
+    {id:'tpl_th_dbpr', active:true, title:'Talking head: DBPR licensees (prepped prior evening)', pillar:'DBPR', account:'Stories Studios', days:[2,4,6], time:'09:30', status:'Draft', platforms:thPlatforms,
+      caption:'Licensed in Florida? Your clients want to see who they are hiring. We build content and a free marketing strategy for your industry.'},
+    {id:'tpl_th_bar', active:true, title:'Talking head: Florida Bar (prepped prior evening)', pillar:'Florida Bar', account:'Stories Studios', days:[2,4,6], time:'10:00', status:'Draft', platforms:thPlatforms,
+      caption:'Attorneys: video builds trust before the first consultation. Here is how to show your expertise on camera.'},
+    {id:'tpl_th_bom', active:true, title:'Talking head: Board of Medicine (prepped prior evening)', pillar:'Board of Medicine', account:'Stories Studios', days:[2,4,6], time:'10:30', status:'Draft', platforms:thPlatforms,
+      caption:'Practices: patients choose providers they feel they already know. Video gets you there before the appointment.'},
+    {id:'tpl_sunday', active:true, title:'Sunday scheduling session: load next week’s content', pillar:'Studio Life', account:'Stories Studios', days:[0], time:'18:00', status:'Idea', platforms:[], caption:''},
+  ];
+  S = d; // generateRecurring reads S
+  generateRecurring(21);
+  const today = todayStr(), y = new Date().getFullYear();
+  const xmasEnd = `${y}-12-20`;
+  if (today <= xmasEnd) {
+    d.posts.push({id:uid(), title:'Christmas family photos: last call before Dec 20', pillar:'Christmas Photos', account:'Stories Studios', platforms:['Facebook','Instagram','Nextdoor','Facebook Groups'],
+      caption:'Christmas family photos at Stories Studios, New Port Richey. $300 Mon–Thu, $320 Fri–Sun. Booking through December 20. Call 360-815-4825.', date: today, time:'12:00', status:'Ready'});
+  }
+  d.posts.push({id:uid(), title:'HDR listing photos + drone + 2D floor plan offer', pillar:'HDR Photography', account:'Stories Studios', platforms:['Facebook','Instagram','LinkedIn','Facebook Groups'],
+    caption:'HDR real estate photography with drone and a 2D floor plan, one shoot, one price. Book at storiesstudiosmedia.com', date: addDays(today, 2), time:'12:00', status:'Draft'});
+
+  d.sops = [
+    {id:uid(), code:'SOP 01', title:'Inquiry to Booking', service:'All services', price:'', status:'Draft', updated: now, content:
+`## Purpose
+Turn every inquiry into a booked, paid session with clear expectations.
+
+## Trigger
+New inquiry by phone, text, DM, email, website form, or walk-in.
+
+## Steps
+1. Respond within 1 business hour (client days) or by end of office hours (production days).
+2. Qualify: name, business, industry, license type, goal of the content, timeline, budget range.
+3. Match the request to a service and price ($250–$600) and its SOP.
+4. Offer dates on client days only (Tue, Thu, Sat, Sun). If the client needs Mon/Wed/Fri, quote it as a rush order with the rush fee.
+5. Send the quote with service details, deliverables, turnaround, and the free industry marketing strategy.
+6. Send the contract and collect the deposit. [Decide deposit % and cancellation policy.]
+7. Add the booking to the Weekly Schedule with status Booked.
+8. Send confirmation with date, time, location, what to bring, and outfit/setting guidance.
+9. Move the prospect (if from outreach) to status Client in the Outreach Tracker.
+
+## Quality check
+- Booking exists in the schedule, contract signed, deposit received, confirmation sent.`},
+    {id:uid(), code:'SOP 02', title:'Real Estate Media Shoot to Delivery', service:'HDR Real Estate Photography + Drone + 2D Floor Plan', price:'', status:'Draft', updated: now, content:
+`## Purpose
+Deliver consistent, MLS-ready HDR photos, drone, and a 2D floor plan for every listing.
+
+## Before the shoot
+1. Confirm address, square footage, access (lockbox/agent on site), occupancy, and listing deadline.
+2. Send the agent the home-prep checklist (lights on, blinds open, counters cleared, cars out of driveway).
+3. Check airspace for the drone flight and weather. [Confirm your Part 107 / authorization workflow.]
+4. Charge batteries, clear cards, pack lenses, tripod, drone, measuring tool for the floor plan.
+
+## On site
+1. Exterior front at the best light, then the rest of the exterior.
+2. Interior: bracketed HDR exposures room by room, consistent height, verticals straight.
+3. Drone: property overview, lot lines, neighborhood and nearby amenities.
+4. Capture measurements for the 2D floor plan.
+
+## Post-production
+1. Import and cull; blend HDR brackets; color in Lightroom.
+2. Window pulls, vertical correction, sky replacement only where allowed by MLS rules.
+3. Build the 2D floor plan.
+4. Export MLS-sized and full-resolution sets.
+
+## Delivery
+1. Deliver gallery link within the promised turnaround. [Set turnaround, e.g. 24–48 hours.]
+2. Mark the booking Completed and log revenue in the Numbers Log.
+3. Ask for a Google review and offer the next listing slot.`},
+  ];
+
+  const T = (title, area, priority, due, notes = '') => ({id:uid(), title, area, priority, due, status:'To Do', notes, created: now});
+  d.tasks = [
+    T('Main website update','Marketing','High',''),
+    T('Landing page: DBPR','Marketing','High',''),
+    T('Landing page: Florida Bar','Marketing','High',''),
+    T('Landing page: Board of Medicine','Marketing','High',''),
+    T('Landing page: Real Estate Media','Marketing','High',''),
+    T('High-quality business cards','Marketing','Medium',''),
+    T('Printed marketing materials to leave at businesses','Outreach','Medium',''),
+    T('Pull DBPR license records and import first prospect batch','Outreach','High','', 'Use Outreach → Import CSV.'),
+    T('AI tracker for the business','Admin','Medium',''),
+    T('Write an SOP for every service','Admin','Medium','', 'SOP 01 and 02 are drafted in the SOP Library.'),
+    T('Blog posts supporting video/photo services','Content','Medium',''),
+    T('Create photography class curriculum','Content','Medium',''),
+    T('Teach photography class (2x/month) and record it','Content','Low',''),
+    T('Stories Studios sign installed','Studio Build-Out','High',''),
+    T('Vinyl window letters produced and installed','Studio Build-Out','Medium',''),
+    T('Decide monthly ad spend','Money','High','', 'Enter it in Projections so break-even updates.'),
+    T('Set the rush-order fee','Money','High','', 'Used by the Weekly Schedule for Mon/Wed/Fri bookings.'),
+  ];
+  if (today <= xmasEnd) d.tasks.push(T('Push Christmas family photo offer (ends Dec 20)','Marketing','High', xmasEnd));
+  return d;
+}
+
+/* =========================================================
+   5. UI STATE (not persisted)
+   ========================================================= */
+const UI = {
+  route: 'dashboard',
+  social: {view:'month', cursor: todayStr(), pillar:'', platform:'', status:'', q:''},
+  outreach: {tab:'all', q:'', industry:'', status:''},
+  docs: {q:'', cat:''},
+  sops: {q:'', status:''},
+  tasks: {q:'', priority:'', showDone:false},
+  sched: {cursor: todayStr()},
+  email: {tab:'due', industry:'', q:''},
+  invest: {check: null, rev: {}},
+};
+
+/* =========================================================
+   6. TOAST / MODAL / CONFIRM / FORM BUILDER
+   ========================================================= */
+function toast(msg, type = '') {
+  const el = document.createElement('div'); el.className = 'toast ' + type; el.textContent = msg;
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), type === 'error' ? 5000 : 2600);
+}
+function openModal(title, html, wide) {
+  $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html;
+  $('#modalBox').classList.toggle('wide', !!wide); $('#modal').classList.add('open');
+  const first = $('#modalBody input:not([type=hidden]):not([type=checkbox]), #modalBody textarea, #modalBody select');
+  if (first && window.innerWidth > 700) setTimeout(() => first.focus(), 30);
+}
+function closeModal() { $('#modal').classList.remove('open'); $('#modalBody').innerHTML = ''; }
+function confirmDialog(msg, onYes, yesLabel = 'Delete') {
+  $('#confirmMsg').textContent = msg; $('#confirmYes').textContent = yesLabel; $('#confirm').classList.add('open');
+  const done = ok => { $('#confirm').classList.remove('open'); $('#confirmYes').onclick = $('#confirmNo').onclick = null; if (ok) onYes(); };
+  $('#confirmYes').onclick = () => done(true); $('#confirmNo').onclick = () => done(false);
+}
+
+/* Field spec: {name,label,type,options,required,full,help,placeholder,min,max,step,rows,list} */
+function fieldHtml(f, v) {
+  const id = 'f_' + f.name, req = f.required ? 'required' : '';
+  const label = `<label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>`;
+  let input;
+  if (f.type === 'textarea') input = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 4}" placeholder="${esc(f.placeholder || '')}">${esc(v ?? '')}</textarea>`;
+  else if (f.type === 'select') input = `<select id="${id}" name="${f.name}">${(f.blank != null ? `<option value="">${esc(f.blank)}</option>` : '') + f.options.map(o => { const val = typeof o === 'object' ? o.value : o, lab = typeof o === 'object' ? o.label : o; return `<option value="${esc(val)}" ${String(v ?? '') === String(val) ? 'selected' : ''}>${esc(lab)}</option>`; }).join('')}</select>`;
+  else if (f.type === 'checks') { const arr = Array.isArray(v) ? v : []; input = `<div class="checks">${f.options.map(o => `<label class="check"><input type="checkbox" name="${f.name}" value="${esc(o)}" ${arr.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div>`; }
+  else input = `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(v ?? '')}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${f.list ? `list="${f.list}"` : ''} placeholder="${esc(f.placeholder || '')}" ${f.type === 'number' ? 'inputmode="decimal"' : ''}>`;
+  return `<div class="field ${f.full ? 'full' : ''}" data-field="${f.name}">${label}${input}${f.help ? `<small>${esc(f.help)}</small>` : ''}</div>`;
+}
+/* openForm: renders a modal form, validates, then calls onSave(data). Return false from onSave to keep it open. */
+function openForm({title, fields, values = {}, onSave, onInput, saveLabel = 'Save', pre = '', extra = '', wide = false, onDelete}) {
+  const html = `<form class="form-grid" id="modalForm" novalidate>${pre}${fields.map(f => fieldHtml(f, values[f.name])).join('')}${extra}
+    <div class="modal-actions full">${onDelete ? '<button type="button" class="btn btn-danger" id="formDelete" style="margin-right:auto">Delete</button>' : ''}
+    <button type="button" class="btn" data-act="closeModal">Cancel</button><button type="submit" class="btn btn-gold">${esc(saveLabel)}</button></div></form>`;
+  openModal(title, html, wide);
+  const form = $('#modalForm');
+  const read = () => {
+    const out = {};
+    for (const f of fields) {
+      if (f.type === 'checks') { out[f.name] = $$(`input[name="${f.name}"]:checked`, form).map(i => i.value); continue; }
+      const el = form.elements[f.name]; let val = el ? String(el.value).trim() : '';
+      if (f.type === 'number') val = val === '' ? '' : Number(val);
+      out[f.name] = val;
+    }
+    return out;
+  };
+  if (onInput) { form.addEventListener('input', () => onInput(read(), form)); form.addEventListener('change', () => onInput(read(), form)); onInput(read(), form); }
+  if (onDelete) $('#formDelete').onclick = onDelete;
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const data = read(); const bad = [];
+    $$('.field.invalid', form).forEach(x => x.classList.remove('invalid'));
+    for (const f of fields) {
+      const v = data[f.name];
+      if (f.required && (v === '' || v == null || (Array.isArray(v) && !v.length))) bad.push(f);
+      else if (f.type === 'number' && v !== '' && (!Number.isFinite(v) || (f.min != null && v < f.min) || (f.max != null && v > f.max))) bad.push(f);
+      else if (f.type === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) bad.push(f);
+      else if (f.type === 'url' && v && !/^https?:\/\/\S+$/i.test(v)) bad.push(f);
+    }
+    if (bad.length) { bad.forEach(f => $(`[data-field="${f.name}"]`, form).classList.add('invalid')); toast('Check: ' + bad.map(f => f.label).join(', '), 'error'); return; }
+    if (onSave(data) !== false) closeModal();
+  });
+}
+
+/* =========================================================
+   7. ROUTER & NAVIGATION
+   ========================================================= */
+const ICONS = {
+  dashboard:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 9h8V3h-8z"/>',
+  plan:'<path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h8M8 8h4"/>',
+  projections:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  invest:'<path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+  documents:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  social:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+  outreach:'<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+  email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  sops:'<path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12l2 2 4-4"/>',
+  schedule:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  tasks:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
+  numbers:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+};
+const ROUTES = [
+  ['dashboard','Dashboard',() => viewDashboard()],
+  ['plan','Business Plan',() => viewPlan()],
+  ['projections','Projections',() => viewProjections()],
+  ['invest','Pay & Invest',() => viewInvest()],
+  ['documents','Documents',() => viewDocuments()],
+  ['social','Social Planner',() => viewSocial()],
+  ['outreach','Outreach Tracker',() => viewOutreach()],
+  ['email','Email 8×8',() => viewEmail()],
+  ['sops','SOP Library',() => viewSops()],
+  ['schedule','Weekly Schedule',() => viewSchedule()],
+  ['tasks','Tasks',() => viewTasks()],
+  ['numbers','Numbers Log',() => viewNumbers()],
+];
+function renderNav() {
+  $('#nav').innerHTML = ROUTES.map(([k, label]) => `<a href="#${k}" class="${UI.route === k ? 'active' : ''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${label}</a>`).join('');
+}
+/* render(): re-render the current view. afterRender hooks (charts, drag/drop) run after. */
+function render() {
+  const r = ROUTES.find(x => x[0] === UI.route) || ROUTES[0];
+  renderNav();
+  try { $('#view').innerHTML = r[2](); }
+  catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p><p>Your data is safe. Try Export Data, then reload.</p></div>`; }
+  (AFTER[UI.route] || (() => {}))();
+  document.title = `${r[1]} · Stories Studios Command Center`;
+}
+function go(route) { location.hash = route; }
+window.addEventListener('hashchange', () => {
+  const k = location.hash.slice(1);
+  UI.route = ROUTES.some(r => r[0] === k) ? k : 'dashboard';
+  document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0);
+});
+const AFTER = {}; // per-view post-render hooks
+
+function updateBackupNote() {
+  const el = $('#backupNote'); if (!el) return;
+  const last = S.meta.lastExport;
+  if (!last) { el.textContent = 'No backup yet. Export regularly.'; el.className = 'backup-note stale'; return; }
+  const days = Math.floor((Date.now() - new Date(last)) / 86400000);
+  el.textContent = `Last backup: ${days === 0 ? 'today' : days + ' day' + (days > 1 ? 's' : '') + ' ago'}`;
+  el.className = 'backup-note' + (days >= 7 ? ' stale' : '');
+}
+
+/* =========================================================
+   8. SHARED CALCULATIONS
+   ========================================================= */
+/* Expenses can be monthly or biweekly; everything is compared in monthly terms. */
+const monthlyAmt = e => num(e.amt) * (e.freq === 'biweekly' ? BIWEEKLY_TO_MONTH : 1);
+const fixedTotal = () => S.proj.expenses.reduce((a, e) => a + monthlyAmt(e), 0);
+const monthExpenses = () => fixedTotal() + num(S.proj.adSpend);
+const breakEvenShoots = () => S.proj.ticket > 0 ? Math.ceil(monthExpenses() / S.proj.ticket) : 0;
+function projMonths() {
+  const [y, m] = S.proj.start.split('-').map(Number);
+  return S.proj.months.map((shoots, i) => { const d = new Date(y, m - 1 + i, 1); const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; return {i, key, label: monthLabel(key), shoots: num(shoots)}; });
+}
+/* Target for a given month: the projection month if it is inside the 12-month plan, otherwise the calculator's "shoots per month". */
+const monthTarget = key => { const m = projMonths().find(x => x.key === key); return m ? m.shoots : num(S.proj.shoots); };
+const bookingTotal = b => num(b.price) + (b.rush ? num(b.rushFee) : 0);
+const countsAsShoot = b => b.status === 'Booked' || b.status === 'Completed';
+function endOfWeek(ds) { return addDays(ymd(mondayOf(parseYmd(ds))), 6); }
+function prospectActive(p) { return ['New','In Sequence'].includes(p.status) && p.touch < SEQUENCE_LENGTH; }
+function touchesDue(untilStr = endOfWeek(todayStr())) {
+  return sortBy(S.prospects.filter(p => prospectActive(p) && p.nextDue && p.nextDue <= untilStr), p => p.nextDue);
+}
+const PRI_RANK = {High:0, Medium:1, Low:2};
+function topTasks(n) {
+  return [...S.tasks.filter(t => t.status !== 'Done')].sort((a, b) => (PRI_RANK[a.priority] - PRI_RANK[b.priority]) || ((a.due || '9999') < (b.due || '9999') ? -1 : 1)).slice(0, n);
+}
+
+/* =========================================================
+   9. MODULE: DASHBOARD
+   ========================================================= */
+function viewDashboard() {
+  const now = new Date(), ts = todayStr(), prod = isProductionDate(ts), mk = ym(ts);
+  const target = monthTarget(mk);
+  const mb = S.bookings.filter(b => ym(b.date) === mk && countsAsShoot(b));
+  const shoots = mb.length, rev = mb.reduce((a, b) => a + bookingTotal(b), 0), be = monthExpenses();
+  const shootPct = target ? Math.min(100, shoots / target * 100) : 0, revPct = be ? Math.min(100, rev / be * 100) : 0;
+  const upcoming = sortBy(S.posts.filter(p => p.date && p.date >= ts && p.status !== 'Posted'), p => p.date + (p.time || '')).slice(0, 7);
+  const due = touchesDue(); const overdue = due.filter(p => p.nextDue < ts).length;
+  const tasks = topTasks(6);
+  const todayBookings = sortBy(S.bookings.filter(b => b.date === ts && b.status !== 'Cancelled'), b => b.time || '');
+
+  return `
+  <div class="page-head">
+    <div><h1>${esc(now.toLocaleDateString(undefined, {weekday:'long', month:'long', day:'numeric', year:'numeric'}))}</h1>
+    <p class="muted">Stories Studios · ${esc(S.business.address)}</p></div>
+    <div class="toolbar">
+      <button class="btn btn-sm" data-act="newPost">+ Post</button>
+      <button class="btn btn-sm" data-act="newProspect">+ Prospect</button>
+      <button class="btn btn-sm" data-act="newTask">+ Task</button>
+      <button class="btn btn-sm" data-act="newDoc">+ Document</button>
+      <button class="btn btn-sm btn-gold" data-act="newBooking">+ Booking</button>
+    </div>
+  </div>
+
+  <div class="day-banner ${prod ? 'prod' : 'client'}">
+    <div><div class="kind">${prod ? 'PRODUCTION DAY' : 'CLIENT DAY'}</div>
+      <div class="big">${prod ? 'No client work. Office hours ' + OFFICE_HOURS : todayBookings.length ? todayBookings.length + ' booking' + (todayBookings.length > 1 ? 's' : '') + ' today' : 'Open for client shoots and guest podcasts'}</div></div>
+    <a class="btn btn-sm" href="#schedule">Open schedule</a>
+  </div>
+  ${payrollNote()}
+  ${prod && todayBookings.length ? `<div class="warn" style="margin-bottom:16px">${todayBookings.length} booking(s) on a production day today. These are RUSH orders.</div>` : ''}
+
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Shoots this month</div><div class="value">${shoots} / ${target}</div>
+      <div class="progress ${shoots >= target && target ? 'ok' : ''}"><div style="width:${shootPct}%"></div></div><div class="hint">Booked + completed in Weekly Schedule</div></div>
+    <div class="card stat"><div class="label">Revenue vs break-even</div><div class="value">${money(rev)}</div>
+      <div class="progress ${rev >= be ? 'ok' : ''}"><div style="width:${revPct}%"></div></div><div class="hint">Break-even ${money(be)}/mo (${breakEvenShoots()} shoots)</div></div>
+    <div class="card stat"><div class="label">Touches due this week</div><div class="value">${due.length}</div><div class="hint">${overdue ? `<span class="neg">${overdue} overdue</span>` : 'None overdue'} · <a href="#email">${emailsDue().length} emails due</a></div></div>
+    <div class="card stat"><div class="label">Open tasks</div><div class="value">${S.tasks.filter(t => t.status !== 'Done').length}</div><div class="hint">${S.tasks.filter(t => t.status !== 'Done' && t.priority === 'High').length} high priority</div></div>
+  </div>
+
+  <div class="grid g2 mt">
+    <div class="card">
+      <div class="card-head"><h3>${prod ? 'Today’s production blocks' : 'Today’s bookings'}</h3><a href="#schedule" class="small">Week view</a></div>
+      ${prod ? PROD_BLOCKS.map(b => `<div class="list-item"><span class="badge b-gold nowrap">${esc(b[0])}</span><div class="grow small">${esc(b[1])}</div></div>`).join('')
+        : todayBookings.length ? todayBookings.map(bookingRow).join('') : '<div class="empty">No bookings today. <a href="#" data-act="newBooking">Add one</a></div>'}
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Upcoming posts</h3><a href="#social" class="small">Planner</a></div>
+      ${upcoming.length ? upcoming.map(p => `<div class="list-item"><div class="grow"><div class="title">${esc(p.title)}</div>
+        <div class="small muted">${fmtShort(p.date)} ${fmtTime(p.time)} · ${esc(p.pillar)} · ${esc(p.account)}</div></div>${statusBadge(p.status)}
+        <button class="btn btn-sm btn-ghost" data-act="editPost" data-id="${p.id}">Edit</button></div>`).join('') : '<div class="empty">Nothing scheduled.</div>'}
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Outreach touches due this week</h3><a href="#outreach" class="small">Tracker</a></div>
+      ${due.length ? due.slice(0, 7).map(p => `<div class="list-item"><div class="grow"><div class="title">${esc(p.business)}</div>
+        <div class="small muted">${esc(p.industry)} · Touch ${p.touch + 1} of ${SEQUENCE_LENGTH} · suggested ${esc(CADENCE[p.touch] || '')}</div></div>
+        <span class="small ${p.nextDue < ts ? 'neg' : 'muted'} nowrap">${fmtShort(p.nextDue)}</span>
+        <button class="btn btn-sm" data-act="logTouch" data-id="${p.id}">Log</button></div>`).join('') + (due.length > 7 ? `<p class="small muted mt">+${due.length - 7} more in the tracker</p>` : '')
+        : '<div class="empty">No touches due. Import DBPR prospects to start sequences.</div>'}
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Top open tasks</h3><a href="#tasks" class="small">All tasks</a></div>
+      ${tasks.length ? tasks.map(taskRow).join('') : '<div class="empty">All clear.</div>'}
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   10. MODULE: BUSINESS PLAN
+   ========================================================= */
+function viewPlan() {
+  return `
+  <div class="page-head">
+    <div><h1>Business Plan</h1><p class="muted">Stories Studios · Steven Rivera, Creative Director</p></div>
+    <div class="toolbar no-print"><button class="btn" data-act="printPlan">Print view</button></div>
+  </div>
+  ${S.plan.map(s => `<div class="card">
+    <div class="card-head"><h2>${esc(s.title)}</h2>
+      <div class="toolbar"><span class="small muted">Updated ${fmtStamp(s.updated)}</span><button class="btn btn-sm no-print" data-act="editPlan" data-id="${s.id}">Edit</button></div></div>
+    <div class="rich">${renderRich(s.content)}</div></div>`).join('')}`;
+}
+function editPlan(id) {
+  const s = S.plan.find(x => x.id === id); if (!s) return;
+  openForm({title:'Edit: ' + s.title, wide:true, values:s,
+    fields:[{name:'title', label:'Section title', required:true, full:true},
+      {name:'content', label:'Content', type:'textarea', rows:18, full:true, help:'Formatting: "## Heading", "- bullet", "1. numbered step". Blank line starts a new paragraph.'}],
+    onSave: d => { s.title = d.title; s.content = d.content; s.updated = new Date().toISOString(); save('Plan section saved'); render(); }});
+}
+
+/* =========================================================
+   11. MODULE: PROJECTIONS
+   ========================================================= */
+function viewProjections() {
+  const P = S.proj;
+  return `
+  <div class="page-head">
+    <div><h1>Projections</h1><p class="muted">Monthly economics, 12-month ramp from ${monthLabel(P.start)}, and the outreach pipeline you need.</p></div>
+    <div class="seg" role="group">${Object.entries(SCENARIOS).map(([k, s]) => `<button data-act="scenario" data-k="${k}" class="${P.scenario === k ? 'on' : ''}">${s.label}</button>`).join('')}</div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Inputs</h3>
+      <div class="form-grid">
+        <div class="field"><label>Average ticket ($)</label><input type="number" min="0" step="5" data-proj="ticket" value="${P.ticket}"></div>
+        <div class="field"><label>Shoots per month</label><input type="number" min="0" data-proj="shoots" value="${P.shoots}"></div>
+        <div class="field"><label>Ad spend / month ($)</label><input type="number" min="0" step="25" data-proj="adSpend" value="${P.adSpend}"></div>
+        <div class="field"><label>Projection start (YYYY-MM)</label><input type="month" data-proj="start" value="${P.start}"></div>
+      </div>
+      <h4>Fixed expenses</h4>
+      <div id="expList">${P.expenses.map(e => `<div class="list-item" style="padding:5px 0;align-items:center">
+        <input value="${esc(e.name)}" data-exp="${e.id}" data-k="name" aria-label="Expense name">
+        <input type="number" min="0" step="0.01" value="${e.amt}" data-exp="${e.id}" data-k="amt" style="max-width:100px" aria-label="Amount">
+        <select data-exp="${e.id}" data-k="freq" style="max-width:112px" aria-label="Frequency"><option value="monthly" ${e.freq !== 'biweekly' ? 'selected' : ''}>/ month</option><option value="biweekly" ${e.freq === 'biweekly' ? 'selected' : ''}>/ 2 weeks</option></select>
+        <button class="btn btn-sm btn-danger" data-act="delExpense" data-id="${e.id}" aria-label="Remove">✕</button></div>`).join('')}</div>
+      <p class="small muted" id="expEq"></p>
+      <button class="btn btn-sm mt" data-act="addExpense">+ Add expense</button>
+    </div>
+    <div class="card">
+      <h3>Monthly result</h3>
+      <div class="grid g2" id="projOut"></div>
+      <h4>Pipeline calculator</h4>
+      <div class="form-grid">
+        <div class="field"><label>Conversion rate (prospect → shoot, %)</label><input type="number" min="0.1" max="100" step="0.5" data-proj="conv" value="${P.conv}"></div>
+        <div class="field"><label>Shoot target used</label><input disabled id="pipeTarget"></div>
+      </div>
+      <div id="pipeOut" class="mt"></div>
+    </div>
+  </div>
+  <div class="card mt">
+    <div class="card-head"><h3>12-month projection</h3>
+      <div class="legend"><span><i style="background:var(--gold)"></i>Revenue</span><span><i style="background:#6b7280"></i>Expenses</span><span><i style="background:var(--green)"></i>Profit</span></div></div>
+    <div class="chart" id="projChart"></div>
+    <div class="tbl-wrap mt"><table class="tbl" id="projTable"></table></div>
+    <p class="small muted mt">Edit any month's shoots directly in the table. Expenses = fixed + ad spend each month. Revenue = shoots × average ticket (rush fees not included).</p>
+  </div>`;
+}
+function projRows() {
+  let cum = 0;
+  return projMonths().map(m => { const rev = m.shoots * S.proj.ticket, exp = monthExpenses(), profit = rev - exp; cum += profit; return {...m, rev, exp, profit, cum}; });
+}
+function updateProjOutputs() {
+  const P = S.proj, rev = P.shoots * P.ticket, exp = monthExpenses(), profit = rev - exp;
+  const bw = P.expenses.filter(e => e.freq === 'biweekly');
+  if ($('#expEq')) $('#expEq').textContent = bw.length ? 'Every-2-weeks items in monthly terms (×26÷12): ' + bw.map(e => `${e.name} ${money(monthlyAmt(e))}`).join(' · ') + ` · Fixed total ${money(fixedTotal())}/mo` : '';
+  $('#projOut').innerHTML = [
+    ['Revenue', money(rev), `${P.shoots} × ${money(P.ticket)}`],
+    ['Total expenses', money(exp), `${money(fixedTotal())} fixed (incl. payroll) + ${money(P.adSpend)} ads`],
+    ['Profit', `<span class="${profit >= 0 ? 'pos' : 'neg'}">${money(profit)}</span>`, rev ? `${Math.round(profit / rev * 100)}% margin` : ''],
+    ['Break-even', breakEvenShoots() + ' shoots', `${money(exp)} ÷ ${money(P.ticket)}`],
+  ].map(([l, v, h]) => `<div class="stat"><div class="label">${l}</div><div class="value">${v}</div><div class="hint">${h}</div></div>`).join('');
+  // Pipeline
+  const conv = Math.max(0.1, num(P.conv)) / 100, tgt = num(P.shoots);
+  const perMonth = Math.ceil(tgt / conv), perWeek = Math.ceil(perMonth / 4.33), perDay = Math.ceil(perWeek / 4);
+  $('#pipeTarget').value = tgt + ' shoots / month';
+  $('#pipeOut').innerHTML = `<div class="grid g3">
+    <div class="stat"><div class="label">New prospects / month</div><div class="value">${perMonth}</div></div>
+    <div class="stat"><div class="label">Per week</div><div class="value">${perWeek}</div></div>
+    <div class="stat"><div class="label">Per client day</div><div class="value">${perDay}</div><div class="hint">4 client days/week</div></div></div>
+    <p class="small muted mt">Assumes each converted prospect books one shoot. Repeat clients lower this number. With an 8-touch sequence, ${perWeek} new prospects/week means about ${perWeek * SEQUENCE_LENGTH} touches/week once the pipeline is full.</p>`;
+  // Table
+  const rows = projRows(), tot = rows.reduce((a, r) => ({s: a.s + r.shoots, rev: a.rev + r.rev, exp: a.exp + r.exp, p: a.p + r.profit}), {s:0, rev:0, exp:0, p:0});
+  $('#projTable').innerHTML = `<thead><tr><th>Month</th><th>Shoots</th><th class="right">Revenue</th><th class="right">Expenses</th><th class="right">Profit</th><th class="right">Cumulative</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="nowrap">${r.label}</td><td><input type="number" min="0" data-month="${r.i}" value="${r.shoots}" aria-label="Shoots ${r.label}"></td>
+      <td class="right">${money(r.rev)}</td><td class="right">${money(r.exp)}</td><td class="right ${r.profit >= 0 ? 'pos' : 'neg'}">${money(r.profit)}</td><td class="right ${r.cum >= 0 ? 'pos' : 'neg'}">${money(r.cum)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td>${tot.s}</td><td class="right">${money(tot.rev)}</td><td class="right">${money(tot.exp)}</td><td class="right">${money(tot.p)}</td><td></td></tr></tfoot>`;
+  drawProjChart(rows);
+}
+/* SVG chart: revenue bars + expense line + profit line. No libraries. */
+function drawProjChart(rows) {
+  const W = 760, H = 260, L = 56, R = 12, T = 14, B = 30, iw = W - L - R, ih = H - T - B;
+  const vals = rows.flatMap(r => [r.rev, r.exp, r.profit]);
+  let max = Math.max(1000, ...vals), min = Math.min(0, ...vals);
+  const step = niceStep((max - min) / 5); max = Math.ceil(max / step) * step; min = Math.floor(min / step) * step;
+  const y = v => T + ih - (v - min) / (max - min) * ih, bw = iw / rows.length, x = i => L + bw * i + bw / 2;
+  let g = '';
+  for (let v = min; v <= max + 1e-6; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#9aa0aa' : '#eceef1'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${v >= 1000 || v <= -1000 ? '$' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'k' : '$' + v}</text>`;
+  const bars = rows.map((r, i) => `<rect x="${x(i) - bw * .32}" y="${Math.min(y(r.rev), y(0))}" width="${bw * .64}" height="${Math.abs(y(0) - y(r.rev))}" rx="3" fill="#b8892b"><title>${r.label}: ${money(r.rev)} revenue</title></rect>`).join('');
+  const line = (k, c) => `<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${rows.map((r, i) => `${x(i)},${y(r[k])}`).join(' ')}"/>` + rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r[k])}" r="3.5" fill="${c}"><title>${r.label}: ${money(r[k])}</title></circle>`).join('');
+  const labels = rows.map((r, i) => `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#6b7280">${r.label.split(' ')[0]}</text>`).join('');
+  $('#projChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="12-month revenue, expenses and profit">${g}${bars}${line('exp', '#6b7280')}${line('profit', '#2e7d4f')}${labels}</svg>`;
+}
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw || 1))), n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+AFTER.projections = () => updateProjOutputs();
+const saveProjQuiet = debounce(() => persist(), 400);
+
+/* =========================================================
+   12. MODULE: DOCUMENTS
+   ========================================================= */
+function viewDocuments() {
+  return `
+  <div class="page-head">
+    <div><h1>Documents</h1><p class="muted">Files are stored in this browser (IndexedDB). Links open in a new tab.</p></div>
+    <div class="toolbar"><button class="btn" data-act="addLink">+ Add by link</button><button class="btn btn-gold" data-act="pickFiles">+ Upload files</button></div>
+  </div>
+  <div class="drop" id="dropZone" data-act="pickFiles"><b>Drag and drop files here</b><br><span class="small">or tap to choose · any file type</span></div>
+  <input type="file" id="docFiles" multiple class="hidden">
+  <div class="card mt">
+    <div class="filters">
+      <input type="search" placeholder="Search title or notes…" data-input="docsFilter" data-k="q" value="${esc(UI.docs.q)}">
+      <select data-change="docsFilter" data-k="cat">${options(DOC_CATS, UI.docs.cat, 'All categories')}</select>
+    </div>
+    <div id="list">${docsList()}</div>
+  </div>`;
+}
+function docsList() {
+  const q = UI.docs.q.toLowerCase();
+  const docs = sortBy(S.docs.filter(d => (!UI.docs.cat || d.category === UI.docs.cat) && (!q || (d.title + ' ' + (d.notes || '') + ' ' + (d.fileName || '')).toLowerCase().includes(q))), d => d.uploaded).reverse();
+  if (!docs.length) return `<div class="empty">${S.docs.length ? 'No documents match.' : 'No documents yet. Upload contracts, scripts, SOP files, or add Google Docs links.'}</div>`;
+  return docs.map(d => {
+    const ext = d.kind === 'link' ? 'LINK' : ((d.fileName || '').split('.').pop() || 'file').slice(0, 4);
+    return `<div class="list-item"><div class="doc-icon">${esc(ext)}</div><div class="grow">
+      <div class="title">${esc(d.title)}</div>
+      <div class="small muted">${esc(d.category)} · ${fmtDate(d.uploaded)}${d.size ? ' · ' + fmtBytes(d.size) : ''}${d.kind === 'link' ? ' · ' + esc(d.url.replace(/^https?:\/\//, '').slice(0, 40)) : ''}</div>
+      ${d.notes ? `<div class="small">${esc(d.notes)}</div>` : ''}</div>
+      <div class="row-actions">
+        <button class="btn btn-sm" data-act="openDoc" data-id="${d.id}">Open</button>
+        ${d.kind === 'file' ? `<button class="btn btn-sm" data-act="downloadDoc" data-id="${d.id}">Download</button>` : ''}
+        <button class="btn btn-sm btn-ghost" data-act="editDoc" data-id="${d.id}">Edit</button>
+        <button class="btn btn-sm btn-danger" data-act="delDoc" data-id="${d.id}">Delete</button></div></div>`;
+  }).join('');
+}
+const docFields = [
+  {name:'title', label:'Title', required:true, full:true},
+  {name:'category', label:'Category', type:'select', options:DOC_CATS, required:true},
+  {name:'notes', label:'Notes', type:'textarea', rows:3, full:true},
+];
+function handleFiles(files) {
+  files = [...files]; if (!files.length) return;
+  const big = files.filter(f => f.size > 200 * 1048576);
+  if (big.length) { toast(`Skipped ${big.length} file(s) over 200 MB. Store large media in Drive and add by link.`, 'error'); files = files.filter(f => f.size <= 200 * 1048576); if (!files.length) return; }
+  const single = files.length === 1;
+  openForm({title: single ? 'Upload document' : `Upload ${files.length} documents`,
+    pre: `<div class="note full">${files.map(f => esc(f.name) + ' (' + fmtBytes(f.size) + ')').join('<br>')}</div>`,
+    fields: single ? docFields : docFields.filter(f => f.name !== 'title'),
+    values: {title: files[0].name.replace(/\.[^.]+$/, ''), category: guessCategory(files[0].name)},
+    saveLabel:'Upload',
+    onSave: d => {
+      (async () => {
+        let ok = 0;
+        for (const f of files) {
+          const id = uid();
+          try {
+            await FileDB.put(id, f);
+            S.docs.push({id, kind:'file', title: single ? d.title : f.name.replace(/\.[^.]+$/, ''), category:d.category, notes:d.notes, fileName:f.name, mime:f.type || 'application/octet-stream', size:f.size, uploaded: todayStr()});
+            ok++;
+          } catch (e) { console.error(e); toast(`Could not store ${f.name}: storage may be full`, 'error'); }
+        }
+        if (ok) { save(`${ok} document${ok > 1 ? 's' : ''} uploaded`); if (UI.route === 'documents') $('#list').innerHTML = docsList(); }
+      })();
+    }});
+}
+function guessCategory(name) {
+  const n = name.toLowerCase();
+  if (/contract|agreement/.test(n)) return 'Contracts'; if (/sop/.test(n)) return 'SOPs'; if (/script/.test(n)) return 'Scripts';
+  if (/invoice|receipt|budget|p&l|tax/.test(n)) return 'Financial'; if (/flyer|brochure|card|logo/.test(n)) return 'Marketing'; return 'Other';
+}
+AFTER.documents = () => {
+  const dz = $('#dropZone'), inp = $('#docFiles');
+  inp.onchange = () => { handleFiles(inp.files); inp.value = ''; };
+  ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+};
+async function openDoc(id, download) {
+  const d = S.docs.find(x => x.id === id); if (!d) return;
+  if (d.kind === 'link') { window.open(d.url, '_blank', 'noopener'); return; }
+  // Open the window synchronously (popup blockers), then point it at the blob.
+  const w = download ? null : window.open('', '_blank');
+  try {
+    const blob = await FileDB.get(id);
+    if (!blob) { if (w) w.close(); toast('File data not found in this browser. Restore from a backup.', 'error'); return; }
+    const typed = blob.type ? blob : new Blob([blob], {type: d.mime});
+    if (download || !w) { downloadBlob(typed, d.fileName); return; }
+    const url = URL.createObjectURL(typed); w.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { if (w) w.close(); toast('Could not open file: ' + e.message, 'error'); }
+}
+
+/* =========================================================
+   13. MODULE: SOCIAL MEDIA PLANNER
+   ========================================================= */
+function filteredPosts() {
+  const f = UI.social, q = f.q.toLowerCase();
+  return S.posts.filter(p => (!f.pillar || p.pillar === f.pillar) && (!f.platform || (p.platforms || []).includes(f.platform)) && (!f.status || p.status === f.status) && (!q || (p.title + ' ' + (p.caption || '')).toLowerCase().includes(q)));
+}
+function viewSocial() {
+  const f = UI.social;
+  return `
+  <div class="page-head">
+    <div><h1>Social Media Planner</h1><p class="muted">@stevenrivera_official = podcast · @storiesstudiosmedia = everything else</p></div>
+    <div class="toolbar">
+      <div class="seg">${['month','week','queue'].map(v => `<button data-act="socialView" data-v="${v}" class="${f.view === v ? 'on' : ''}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
+      <button class="btn" data-act="genRecurring">Generate recurring (2 wks)</button>
+      <button class="btn btn-gold" data-act="newPost">+ New post</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="filters">
+      <input type="search" placeholder="Search posts…" data-input="socialFilter" data-k="q" value="${esc(f.q)}">
+      <select data-change="socialFilter" data-k="pillar">${options(PILLARS, f.pillar, 'All pillars')}</select>
+      <select data-change="socialFilter" data-k="platform">${options(PLATFORMS, f.platform, 'All platforms')}</select>
+      <select data-change="socialFilter" data-k="status">${options(POST_STATUS, f.status, 'All statuses')}</select>
+    </div>
+    <div id="list">${socialBody()}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Recurring templates</h3><span class="small muted">"Generate recurring" creates posts from active templates for the next 14 days, skipping ones that already exist or that you deleted.</span></div>
+    ${S.templates.map(t => `<div class="list-item"><div class="grow"><div class="title">${esc(t.title)}</div>
+      <div class="small muted">${t.days.map(d => DOW_SHORT[d]).join(', ')} at ${fmtTime(t.time)} · ${esc(t.pillar)} · ${esc(t.account)}</div></div>
+      <label class="check small"><input type="checkbox" data-change="toggleTpl" data-id="${t.id}" ${t.active ? 'checked' : ''}> Active</label>
+      <button class="btn btn-sm btn-ghost" data-act="editTpl" data-id="${t.id}">Edit</button></div>`).join('')}
+  </div>`;
+}
+function socialBody() {
+  const v = UI.social.view, posts = filteredPosts();
+  if (v === 'queue') return socialQueue(posts);
+  const c = parseYmd(UI.social.cursor), ts = todayStr();
+  const nav = (label) => `<div class="card-head"><div class="toolbar"><button class="btn btn-sm" data-act="socialNav" data-d="-1">‹</button><button class="btn btn-sm" data-act="socialNav" data-d="0">Today</button><button class="btn btn-sm" data-act="socialNav" data-d="1">›</button></div><h3>${label}</h3></div>`;
+  const byDate = {}; posts.forEach(p => { if (p.date) (byDate[p.date] = byDate[p.date] || []).push(p); });
+  Object.values(byDate).forEach(a => a.sort((x, y) => (x.time || '') < (y.time || '') ? -1 : 1));
+  if (v === 'month') {
+    const first = new Date(c.getFullYear(), c.getMonth(), 1), start = mondayOf(first);
+    const last = new Date(c.getFullYear(), c.getMonth() + 1, 0), weeks = Math.ceil((daysBetween(ymd(start), ymd(last)) + 1) / 7);
+    let cells = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<div class="dow">${d}</div>`).join('');
+    for (let i = 0; i < weeks * 7; i++) {
+      const ds = addDays(ymd(start), i), d = parseYmd(ds), list = byDate[ds] || [];
+      cells += `<div class="day ${d.getMonth() !== c.getMonth() ? 'other' : ''} ${ds === ts ? 'today' : ''} ${isProductionDate(ds) ? 'prod' : ''}" data-act="newPostOn" data-date="${ds}">
+        <span class="num">${d.getDate()}</span>${list.slice(0, 4).map(p => `<button class="chip st-${esc(p.status)}" data-act="editPost" data-id="${p.id}" title="${esc(p.title)}">${fmtTime(p.time).replace(' ', '').toLowerCase()} ${esc(p.title)}</button>`).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}</div>`;
+    }
+    return nav(c.toLocaleDateString(undefined, {month:'long', year:'numeric'})) + `<div class="cal">${cells}</div>
+      <div class="legend mt">${POST_STATUS.map(s => `<span><i class="chip st-${s}" style="display:inline-block;width:12px;height:10px;padding:0"></i>${s}</span>`).join('')}<span>PROD = production day</span></div>`;
+  }
+  const mon = mondayOf(c);
+  const cols = [...Array(7)].map((_, i) => {
+    const ds = addDays(ymd(mon), i), list = byDate[ds] || [];
+    return `<div class="wk-col ${isProductionDate(ds) ? 'prod' : ''} ${ds === ts ? 'today' : ''}"><div class="wk-head"><b>${fmtShort(ds)}</b>${isProductionDate(ds) ? '<span class="badge b-gold">PROD</span>' : ''}</div>
+      ${list.map(p => `<div class="post-card st-${esc(p.status)}" data-act="editPost" data-id="${p.id}"><b>${fmtTime(p.time)}</b> ${esc(p.title)}<div class="muted">${esc(p.pillar)} · ${(p.platforms || []).length} platforms</div></div>`).join('')}
+      <button class="btn btn-sm btn-ghost" data-act="newPostOn" data-date="${ds}">+ Add</button></div>`;
+  }).join('');
+  return nav(`Week of ${fmtDate(ymd(mon))}`) + `<div class="week">${cols}</div>`;
+}
+function socialQueue(posts) {
+  const ts = todayStr();
+  const unscheduled = posts.filter(p => !p.date), upcoming = sortBy(posts.filter(p => p.date && (p.date >= ts || p.status !== 'Posted')), p => p.date + (p.time || ''));
+  const past = sortBy(posts.filter(p => p.date && p.date < ts && p.status === 'Posted'), p => p.date).reverse().slice(0, 20);
+  const row = p => `<tr><td><b>${esc(p.title)}</b><div class="small muted">${esc(p.pillar)} · ${esc(p.account)} (${esc(ACCOUNT_HANDLES[p.account] || '')})</div><div class="small muted">${(p.platforms || []).map(esc).join(', ') || 'No platforms'}</div></td>
+    <td class="nowrap ${p.date && p.date < ts && p.status !== 'Posted' ? 'neg' : ''}">${p.date ? fmtShort(p.date) : '—'}<div class="small muted">${fmtTime(p.time)}</div></td>
+    <td><select data-change="postStatus" data-id="${p.id}" style="width:auto">${options(POST_STATUS, p.status)}</select></td>
+    <td><div class="row-actions">${p.caption ? `<button class="btn btn-sm" data-act="copyCaption" data-id="${p.id}">Copy caption</button>` : ''}<button class="btn btn-sm btn-ghost" data-act="editPost" data-id="${p.id}">Edit</button><button class="btn btn-sm btn-danger" data-act="delPost" data-id="${p.id}">Delete</button></div></td></tr>`;
+  const table = (title, list) => list.length ? `<h4>${title} (${list.length})</h4><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Post</th><th>When</th><th>Status</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : '';
+  const out = table('Unscheduled ideas', unscheduled) + table('Upcoming & not yet posted', upcoming) + table('Recently posted', past);
+  return out || '<div class="empty">No posts match these filters.</div>';
+}
+const postFields = () => [
+  {name:'title', label:'Title', required:true, full:true},
+  {name:'pillar', label:'Pillar', type:'select', options:PILLARS, required:true},
+  {name:'account', label:'Account', type:'select', options:ACCOUNTS.map(a => ({value:a, label:`${a} (${ACCOUNT_HANDLES[a]})`})), required:true},
+  {name:'platforms', label:'Platforms', type:'checks', options:PLATFORMS, full:true},
+  {name:'caption', label:'Caption', type:'textarea', rows:5, full:true},
+  {name:'date', label:'Scheduled date', type:'date', help:'Leave blank for an unscheduled idea'},
+  {name:'time', label:'Time', type:'time'},
+  {name:'status', label:'Status', type:'select', options:POST_STATUS, required:true},
+];
+function editPost(id, preset = {}) {
+  const p = id ? S.posts.find(x => x.id === id) : null;
+  const values = p ? {...p} : {pillar:'Real Estate Media', account:'Stories Studios', status:'Idea', platforms:[], time:'09:00', ...preset};
+  openForm({title: p ? 'Edit post' : 'New post', values, fields: postFields(),
+    extra: `<div class="full"><button type="button" class="btn btn-sm" id="copyCap">Copy caption</button> <span class="small muted" id="capCount"></span></div>`,
+    onInput: (d, form) => {
+      $('#capCount', form).textContent = d.caption.length + ' characters';
+      // Nudge: podcast content belongs on the personal account
+      if (d.pillar === 'Podcast' && d.account !== 'Steven Rivera' && !form.dataset.nudged) { form.dataset.nudged = 1; toast('Podcast posts go on @stevenrivera_official'); }
+    },
+    onDelete: p ? () => confirmDialog(`Delete post "${p.title}"?`, () => { removePost(p.id); closeModal(); }) : null,
+    onSave: d => {
+      if (d.status === 'Scheduled' && !d.date) { toast('A Scheduled post needs a date', 'error'); return false; }
+      if (p) Object.assign(p, d); else S.posts.push({id:uid(), ...d});
+      save(p ? 'Post saved' : 'Post added'); render();
+    }});
+  $('#copyCap').onclick = () => { const v = $('#modalForm').elements.caption.value; if (v) copyText(v); else toast('Caption is empty', 'error'); };
+}
+function removePost(id) {
+  const p = S.posts.find(x => x.id === id); if (!p) return;
+  if (p.tplKey) S.meta.dismissedTpl.push(p.tplKey);
+  S.posts = S.posts.filter(x => x.id !== id); save('Post deleted'); render();
+}
+function generateRecurring(days = 14) {
+  let added = 0; const start = todayStr();
+  for (let i = 0; i < days; i++) {
+    const ds = addDays(start, i), dow = parseYmd(ds).getDay();
+    for (const t of S.templates) {
+      if (!t.active || !t.days.includes(dow)) continue;
+      const key = t.id + '|' + ds;
+      if (S.posts.some(p => p.tplKey === key) || S.meta.dismissedTpl.includes(key)) continue;
+      S.posts.push({id:uid(), title:t.title, pillar:t.pillar, account:t.account, platforms:[...t.platforms], caption:t.caption, date:ds, time:t.time, status:t.status || 'Draft', tplKey:key});
+      added++;
+    }
+  }
+  return added;
+}
+function editTpl(id) {
+  const t = S.templates.find(x => x.id === id); if (!t) return;
+  openForm({title:'Edit recurring template', values:{...t, days:t.days.map(d => DOW_SHORT[d])},
+    fields:[{name:'title', label:'Title', required:true, full:true},
+      {name:'days', label:'Posting days', type:'checks', options:DOW_SHORT, full:true, required:true},
+      {name:'time', label:'Time', type:'time', required:true},
+      {name:'status', label:'Status for new posts', type:'select', options:POST_STATUS},
+      {name:'pillar', label:'Pillar', type:'select', options:PILLARS},
+      {name:'account', label:'Account', type:'select', options:ACCOUNTS},
+      {name:'platforms', label:'Platforms', type:'checks', options:PLATFORMS, full:true},
+      {name:'caption', label:'Default caption', type:'textarea', rows:3, full:true}],
+    onSave: d => { Object.assign(t, d, {days: d.days.map(x => DOW_SHORT.indexOf(x))}); save('Template saved (applies to newly generated posts)'); render(); }});
+}
+
+/* =========================================================
+   14. MODULE: OUTREACH TRACKER
+   ========================================================= */
+function viewOutreach() {
+  const f = UI.outreach, due = touchesDue();
+  return `
+  <div class="page-head">
+    <div><h1>Outreach Tracker</h1><p class="muted">8 touches in 8 weeks · letters, social, call/text, email, pop-bys</p></div>
+    <div class="toolbar"><button class="btn" data-act="importCsv">Import CSV</button><button class="btn" data-act="exportCsv">Export CSV</button><button class="btn btn-gold" data-act="newProspect">+ Prospect</button></div>
+  </div>
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Prospects</div><div class="value">${S.prospects.length}</div></div>
+    <div class="card stat"><div class="label">In sequence</div><div class="value">${S.prospects.filter(p => p.status === 'In Sequence').length}</div></div>
+    <div class="card stat"><div class="label">Due this week</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.nextDue < todayStr()).length} overdue</div></div>
+    <div class="card stat"><div class="label">Clients won</div><div class="value">${S.prospects.filter(p => p.status === 'Client').length}</div></div>
+  </div>
+  <div class="card mt">
+    <div class="card-head"><div class="seg">${[['all','All prospects'],['due','Touches due this week'],['stats','Summary']].map(([k, l]) => `<button data-act="outreachTab" data-k="${k}" class="${f.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    ${f.tab === 'stats' ? outreachStats() : `<div class="filters">
+      <input type="search" placeholder="Search business, contact, phone, email…" data-input="outreachFilter" data-k="q" value="${esc(f.q)}">
+      <select data-change="outreachFilter" data-k="industry">${options(INDUSTRY_NAMES, f.industry, 'All industries')}</select>
+      <select data-change="outreachFilter" data-k="status">${options(PROSPECT_STATUS, f.status, 'All statuses')}</select></div>
+    <div id="list">${outreachList()}</div>`}
+  </div>`;
+}
+function outreachList() {
+  const f = UI.outreach, q = f.q.toLowerCase(), ts = todayStr();
+  let list = f.tab === 'due' ? touchesDue() : sortBy(S.prospects, p => (prospectActive(p) ? '0' : '1') + (p.nextDue || '9999'));
+  list = list.filter(p => (!f.industry || p.industry === f.industry) && (!f.status || p.status === f.status) && (!q || [p.business, p.contact, p.phone, p.email, p.address, p.notes].join(' ').toLowerCase().includes(q)));
+  if (!list.length) return `<div class="empty">${S.prospects.length ? 'No prospects match.' : 'No prospects yet. Add one, or Import CSV from your DBPR license records.'}</div>`;
+  const shown = list.slice(0, 300);
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Business</th><th>Industry</th><th>Touch</th><th>Next due</th><th>Status</th><th></th></tr></thead><tbody>
+    ${shown.map(p => `<tr><td><b>${esc(p.business)}</b><div class="small muted">${esc(p.contact || '')}${p.phone ? ' · <a href="tel:' + esc(p.phone) + '">' + esc(p.phone) + '</a>' : ''}${p.email ? ' · <a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : ''}</div>${p.licenseType ? `<div class="small muted">${esc(p.licenseType)}</div>` : ''}</td>
+      <td class="small">${esc(p.industry)}</td>
+      <td class="nowrap"><b>${p.touch}</b>/${SEQUENCE_LENGTH}<div class="progress" style="width:60px;margin-top:4px"><div style="width:${p.touch / SEQUENCE_LENGTH * 100}%"></div></div>${p.history.length ? `<div class="small muted">Last: ${esc(p.history[p.history.length - 1].type)}</div>` : ''}${p.seq && p.seq.enrolled ? `<div class="small muted">✉ ${p.seq.step}/8${p.optOut ? ' · opted out' : ''}</div>` : ''}</td>
+      <td class="nowrap ${prospectActive(p) && p.nextDue && p.nextDue < ts ? 'neg' : ''}">${prospectActive(p) ? fmtShort(p.nextDue) : '—'}${prospectActive(p) ? `<div class="small muted">next: ${esc(CADENCE[p.touch] || '')}</div>` : ''}</td>
+      <td>${statusBadge(p.status)}</td>
+      <td><div class="row-actions">${p.touch < SEQUENCE_LENGTH && p.status !== 'Not Interested' && p.status !== 'Client' ? `<button class="btn btn-sm btn-gold" data-act="logTouch" data-id="${p.id}">Log touch</button>` : ''}
+        <button class="btn btn-sm btn-ghost" data-act="editProspect" data-id="${p.id}">Edit</button><button class="btn btn-sm btn-danger" data-act="delProspect" data-id="${p.id}">Delete</button></div></td></tr>`).join('')}
+    </tbody></table></div>${list.length > shown.length ? `<p class="small muted mt">Showing 300 of ${list.length}. Use search or filters to narrow.</p>` : ''}`;
+}
+function outreachStats() {
+  const cols = PROSPECT_STATUS;
+  const rows = INDUSTRIES.map(i => { const ps = S.prospects.filter(p => p.industry === i.name); return {name:i.name, obj:i.obj, total:ps.length, by: cols.map(s => ps.filter(p => p.status === s).length), touches: ps.reduce((a, p) => a + p.history.length, 0)}; });
+  const tot = cols.map((_, k) => rows.reduce((a, r) => a + r.by[k], 0));
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Industry</th><th class="right">Total</th>${cols.map(c => `<th class="right">${c}</th>`).join('')}<th class="right">Touches logged</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.obj)}</div></td><td class="right">${r.total}</td>${r.by.map(n => `<td class="right">${n || '<span class="muted">0</span>'}</td>`).join('')}<td class="right">${r.touches}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td>All industries</td><td class="right">${S.prospects.length}</td>${tot.map(n => `<td class="right">${n}</td>`).join('')}<td class="right">${rows.reduce((a, r) => a + r.touches, 0)}</td></tr></tfoot></table></div>
+    <p class="small muted mt">Reply rate: ${S.prospects.length ? Math.round(S.prospects.filter(p => ['Replied','Meeting Set','Client'].includes(p.status)).length / S.prospects.length * 100) : 0}% · Client rate: ${S.prospects.length ? (S.prospects.filter(p => p.status === 'Client').length / S.prospects.length * 100).toFixed(1) : 0}%</p>`;
+}
+const prospectFields = [
+  {name:'business', label:'Business name', required:true, full:true},
+  {name:'contact', label:'Contact name'},
+  {name:'industry', label:'Industry', type:'select', options:INDUSTRY_NAMES, required:true},
+  {name:'licenseType', label:'License type', placeholder:'e.g. Sales Associate, CGC, MD'},
+  {name:'source', label:'Source', placeholder:'DBPR list, referral, walk-by…'},
+  {name:'phone', label:'Phone', type:'tel'},
+  {name:'email', label:'Email', type:'email'},
+  {name:'address', label:'Address', full:true},
+  {name:'status', label:'Status', type:'select', options:PROSPECT_STATUS, required:true},
+  {name:'touch', label:'Current touch (0–8)', type:'number', min:0, max:8, required:true},
+  {name:'lastTouch', label:'Last touch date', type:'date'},
+  {name:'nextDue', label:'Next touch due', type:'date'},
+  {name:'videoUrl', label:'Personal video link', type:'url', full:true, placeholder:'https://… (used in email 1)'},
+  {name:'notes', label:'Notes', type:'textarea', rows:3, full:true},
+];
+function editProspect(id) {
+  const p = id ? S.prospects.find(x => x.id === id) : null;
+  const hist = p && p.history.length ? `<div class="full"><h4 style="margin-top:0">Touch history</h4>${p.history.map((h, i) => `<div class="small">${i + 1}. <b>${esc(h.type)}</b> · ${fmtDate(h.date)}${h.note ? ' · ' + esc(h.note) : ''}</div>`).join('')}</div>` : '';
+  openForm({title: p ? 'Edit prospect' : 'New prospect', values: p || {status:'New', touch:0, nextDue: todayStr(), source:'DBPR list'}, fields: prospectFields, extra: hist,
+    onDelete: p ? () => confirmDialog(`Delete prospect "${p.business}" and its touch history?`, () => { S.prospects = S.prospects.filter(x => x.id !== p.id); save('Prospect deleted'); closeModal(); render(); }) : null,
+    onSave: d => {
+      const dup = S.prospects.find(x => x !== p && x.business.toLowerCase() === d.business.toLowerCase() && (x.phone || '') === (d.phone || ''));
+      if (dup && !p && !confirm('A prospect with this name and phone already exists. Add anyway?')) return false;
+      d.touch = Math.round(num(d.touch));
+      if (p) Object.assign(p, d); else S.prospects.push({id:uid(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:''}, created: todayStr(), ...d});
+      save(p ? 'Prospect saved' : 'Prospect added'); render();
+    }});
+}
+/* Log a touch: advance count, set last touch, next due = +7 days, move New -> In Sequence */
+function logTouch(id) {
+  const p = S.prospects.find(x => x.id === id); if (!p) return;
+  if (p.touch >= SEQUENCE_LENGTH) { toast('This prospect finished all 8 touches'); return; }
+  const n = p.touch + 1;
+  openForm({title:`Log touch ${n} of ${SEQUENCE_LENGTH}`, saveLabel:'Log touch',
+    pre:`<div class="note full"><b>${esc(p.business)}</b> · ${esc(p.industry)}<br>Include: outside close-up, inside shots, work samples, website link, personal talking-head video.</div>`,
+    values:{type: CADENCE[p.touch] || 'Email', date: todayStr()},
+    fields:[{name:'type', label:'Touch type', type:'select', options:TOUCH_TYPES, required:true},
+      {name:'date', label:'Date', type:'date', required:true},
+      {name:'note', label:'Note', type:'textarea', rows:2, full:true, placeholder:'What was sent / said'},
+      {name:'outcome', label:'Outcome', type:'select', options:['No response yet','Replied','Meeting Set','Not Interested'], full:true}],
+    onSave: d => {
+      p.history.push({type:d.type, date:d.date, note:d.note});
+      p.touch = n; p.lastTouch = d.date;
+      p.nextDue = n >= SEQUENCE_LENGTH ? '' : addDays(d.date, 7);
+      if (d.outcome !== 'No response yet') p.status = d.outcome; else if (p.status === 'New') p.status = 'In Sequence';
+      save(n >= SEQUENCE_LENGTH ? 'Touch 8 logged: sequence complete' : `Touch ${n} logged · next due ${fmtShort(p.nextDue)}`); render();
+    }});
+}
+/* CSV import with header auto-mapping (DBPR exports, spreadsheets) */
+function parseCSV(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+const CSV_MAP = {
+  business:['business name','business','company','dba','dba name','organization','licensee name','name','licensee'],
+  contact:['contact','contact name','owner','primary contact','full name'],
+  first:['first name','first'], last:['last name','last'],
+  industry:['industry'], licenseType:['license type','license','occupation','board','profession','rank','class'],
+  licenseNo:['license number','license #','license no','lic #'],
+  phone:['phone','phone number','telephone','mobile','cell'], email:['email','email address','e-mail'],
+  address:['address','address 1','address line 1','street','mailing address','street address'], city:['city'], state:['state'], zip:['zip','zip code','postal code'],
+  notes:['notes','note'],
+};
+function importCsv() {
+  openForm({title:'Import prospects from CSV', saveLabel:'Import',
+    pre:`<div class="note full">First row must be headers. Recognized: business/licensee name, contact (or first + last name), license type, license number, phone, email, address, city, state, zip, industry, notes. Duplicates (same business + address) are skipped. New prospects get touch 0, due today.</div>
+      <div class="field full"><label>CSV file *</label><input type="file" id="csvFile" accept=".csv,text/csv"></div>`,
+    values:{industry:'Real Estate', source:'DBPR list'},
+    fields:[{name:'industry', label:'Industry (if the file has no industry column)', type:'select', options:INDUSTRY_NAMES, required:true},
+      {name:'source', label:'Source label', required:true}],
+    onSave: d => {
+      const file = $('#csvFile').files[0];
+      if (!file) { toast('Choose a CSV file', 'error'); return false; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const rows = parseCSV(String(reader.result).replace(/^﻿/, ''));
+          if (rows.length < 2) throw new Error('No data rows found');
+          const head = rows[0].map(h => h.trim().toLowerCase());
+          const idx = {}; for (const [k, al] of Object.entries(CSV_MAP)) idx[k] = head.findIndex(h => al.includes(h));
+          if (idx.business < 0 && idx.first < 0) throw new Error('Could not find a business or name column');
+          const get = (r, k) => idx[k] >= 0 ? String(r[idx[k]] || '').trim() : '';
+          const seen = new Set(S.prospects.map(p => (p.business + '|' + p.address).toLowerCase()));
+          let added = 0, skipped = 0;
+          for (const r of rows.slice(1)) {
+            const person = [get(r, 'first'), get(r, 'last')].filter(Boolean).join(' ');
+            const business = get(r, 'business') || person; if (!business) { skipped++; continue; }
+            const address = [get(r, 'address'), get(r, 'city'), [get(r, 'state'), get(r, 'zip')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+            const key = (business + '|' + address).toLowerCase(); if (seen.has(key)) { skipped++; continue; } seen.add(key);
+            const ind = INDUSTRY_NAMES.find(n => n.toLowerCase() === get(r, 'industry').toLowerCase()) || d.industry;
+            S.prospects.push({id:uid(), business, contact:get(r, 'contact') || (get(r, 'business') ? person : ''), industry:ind, licenseType:get(r, 'licenseType'),
+              phone:get(r, 'phone'), email:get(r, 'email'), address, source:d.source, status:'New', touch:0, lastTouch:'', nextDue:todayStr(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:''},
+              notes:[get(r, 'licenseNo') ? 'License #' + get(r, 'licenseNo') : '', get(r, 'notes')].filter(Boolean).join(' · '), created:todayStr()});
+            added++;
+          }
+          save(`Imported ${added} prospect${added === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`); closeModal(); render();
+        } catch (e) { toast('Import failed: ' + e.message, 'error'); }
+      };
+      reader.readAsText(file); return false; // modal closes after async read
+    }});
+}
+function exportCsv() {
+  const cols = ['business','contact','industry','licenseType','phone','email','address','source','touch','lastTouch','nextDue','status','notes'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [cols.join(','), ...S.prospects.map(p => cols.map(c => q(p[c])).join(','))].join('\n');
+  downloadBlob(new Blob([csv], {type:'text/csv'}), `prospects-${todayStr()}.csv`); toast('Prospects exported');
+}
+
+/* =========================================================
+   14b. MODULE: EMAIL 8x8 (copy/paste + open-in-mail, 1:1 sends)
+   Separate track from the mixed-channel touch count: each enrolled prospect
+   gets 8 emails, one per week. Replies / meetings / opt-outs stop the sequence.
+   Data shape (p.seq) is kept simple so it can sync to the hosted app later.
+   ========================================================= */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const titleCase = s => /[a-z]/.test(s) ? s : s.toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase());
+function seqActive(p) {
+  return p.seq && p.seq.enrolled && !p.optOut && p.seq.step < 8 && EMAIL_RE.test(p.email || '') && ['New','In Sequence'].includes(p.status);
+}
+function emailsDue(until = todayStr()) { return sortBy(S.prospects.filter(p => seqActive(p) && p.seq.nextDue && p.seq.nextDue <= until), p => p.seq.nextDue); }
+function sentOn(day) { return S.prospects.reduce((a, p) => a + p.history.filter(h => h.seq && h.date === day).length, 0); }
+function mergeVars(p) {
+  const E = S.email, ind = E.industries[p.industry] || {}, B = S.business;
+  const first = titleCase(((p.contact || '').trim().split(/\s+/)[0]) || '') || 'there';
+  const site = 'https://' + B.website.replace(/^https?:\/\//, '');
+  const signature = `${E.settings.senderName}\nCreative Director, Stories Studios\n${B.phone} · ${site}\n${B.address}\n\nIf you'd rather not hear from me, reply "remove" and I'll take you off my list.`;
+  return {first_name:first, business: titleCase(p.business || 'your business'), industry_label: ind.label || 'licensed professionals', audience: ind.audience || 'clients',
+    outcome: ind.outcome || 'more inquiries', content_idea: ind.idea || 'a short video introducing you and what you do best', landing_page: ind.landing || E.settings.landingDefault || site,
+    video_line: p.videoUrl ? `I recorded a short video for you here: ${p.videoUrl}\n\n` : '', license_type: p.licenseType || '', signature, phone: B.phone, website: site, address: B.address, sender_name: E.settings.senderName};
+}
+const fillTpl = (str, vars) => String(str).replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] != null ? vars[k] : m);
+function renderEmail(p, step) {
+  const t = S.email.templates[step], v = mergeVars(p);
+  const subject = fillTpl(t.subject, v), body = fillTpl(fillTpl(t.body, v), v);
+  return {subject, body, unfilled: /\{\{\w+\}\}/.test(subject + body)};
+}
+function viewEmail() {
+  const f = UI.email, due = emailsDue(), today = todayStr(), sent = sentOn(today), cap = num(S.email.settings.dailyLimit);
+  const enrolled = S.prospects.filter(p => p.seq && p.seq.enrolled);
+  const eligible = S.prospects.filter(p => !(p.seq && p.seq.enrolled) && !p.optOut && EMAIL_RE.test(p.email || '') && ['New','In Sequence'].includes(p.status));
+  return `
+  <div class="page-head">
+    <div><h1>Email 8×8</h1><p class="muted">8 emails, one per week, sent one-to-one from your own inbox.</p></div>
+    <div class="toolbar"><button class="btn" data-act="emailExport">Export CSV</button><button class="btn" data-act="emailSettings">Settings</button><button class="btn btn-gold" data-act="emailEnroll">Enroll prospects (${eligible.length})</button></div>
+  </div>
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Due today</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.seq.nextDue < today).length} overdue</div></div>
+    <div class="card stat"><div class="label">Sent today</div><div class="value ${sent >= cap ? 'neg' : ''}">${sent} / ${cap}</div><div class="hint">Daily cap protects your inbox reputation</div></div>
+    <div class="card stat"><div class="label">In sequence</div><div class="value">${enrolled.filter(seqActive).length}</div><div class="hint">${enrolled.filter(p => p.seq.step >= 8).length} finished all 8</div></div>
+    <div class="card stat"><div class="label">Replied / opted out</div><div class="value">${enrolled.filter(p => ['Replied','Meeting Set','Client'].includes(p.status)).length} / ${S.prospects.filter(p => p.optOut).length}</div></div>
+  </div>
+  <div class="card mt">
+    <div class="card-head"><div class="seg">${[['due','Due'],['enrolled','Enrolled'],['sequence','The 8 emails'],['industries','Industry wording']].map(([k, l]) => `<button data-act="emailTab" data-k="${k}" class="${f.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    ${f.tab === 'sequence' ? emailSeqTab() : f.tab === 'industries' ? emailIndTab() : `
+      <div class="filters"><input type="search" placeholder="Search business or email…" data-input="emailFilter" data-k="q" value="${esc(f.q)}">
+      <select data-change="emailFilter" data-k="industry">${options(INDUSTRY_NAMES, f.industry, 'All industries')}</select></div>
+      <div id="list">${emailList()}</div>`}
+  </div>
+  <p class="small muted mt">Every email ends with your address and a "reply remove" opt-out, which cold email law (CAN-SPAM) requires. Honor removals right away with the Opted out button; that prospect is never emailed again.</p>`;
+}
+function emailList() {
+  const f = UI.email, q = f.q.toLowerCase(), today = todayStr();
+  let list = f.tab === 'due' ? emailsDue() : sortBy(S.prospects.filter(p => p.seq && p.seq.enrolled), p => (seqActive(p) ? '0' : '1') + (p.seq.nextDue || '9999'));
+  list = list.filter(p => (!f.industry || p.industry === f.industry) && (!q || (p.business + ' ' + p.email + ' ' + (p.contact || '')).toLowerCase().includes(q)));
+  if (!list.length) return `<div class="empty">${f.tab === 'due' ? (S.prospects.some(p => p.seq && p.seq.enrolled) ? 'Nothing due. Nice work.' : 'No one enrolled yet. Tap "Enroll prospects". Only prospects with a valid email address can be enrolled.') : 'No enrolled prospects match.'}</div>`;
+  return list.slice(0, 200).map(p => {
+    const active = seqActive(p), step = p.seq.step;
+    const label = p.optOut ? '<span class="badge b-red">Opted out</span>' : step >= 8 ? '<span class="badge b-green">Finished</span>' : !active ? statusBadge(p.status) : `<span class="badge b-gold">Email ${step + 1} of 8</span>`;
+    return `<div class="list-item"><div class="grow"><div class="title">${esc(titleCase(p.business))}</div>
+      <div class="small muted">${esc(p.email)} · ${esc(p.industry)}</div>
+      ${active ? `<div class="small">${esc(renderEmail(p, step).subject)}</div><div class="small ${p.seq.nextDue < today ? 'neg' : 'muted'}">Due ${fmtShort(p.seq.nextDue)}</div>` : ''}</div>
+      ${label}${active ? `<button class="btn btn-sm btn-gold" data-act="emailOpen" data-id="${p.id}">Send</button>` : ''}</div>`;
+  }).join('') + (list.length > 200 ? `<p class="small muted mt">Showing 200 of ${list.length}.</p>` : '');
+}
+function emailSeqTab() {
+  const sample = S.prospects.find(p => p.email) || {business:'Sunshine Realty', contact:'Maria Lopez', industry:'Real Estate', email:'maria@example.com'};
+  return `<p class="small muted">Merge fields: {{first_name}} {{business}} {{industry_label}} {{audience}} {{outcome}} {{content_idea}} {{landing_page}} {{video_line}} {{phone}} {{website}} {{address}} {{signature}}. Preview uses ${esc(titleCase(sample.business))}.</p>
+    ${S.email.templates.map((t, i) => { const r = renderEmail(sample, i); return `<details class="list-item" style="display:block"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="badge b-gold">Week ${i + 1}</span><b>${esc(t.subject)}</b><span style="margin-left:auto"><button class="btn btn-sm" data-act="emailEditTpl" data-i="${i}">Edit</button></span></summary>
+      <div class="note mt" style="white-space:pre-wrap"><b>${esc(r.subject)}</b>\n\n${esc(r.body)}</div></details>`; }).join('')}
+    <button class="btn btn-sm mt" data-act="emailResetTpl">Reset to original wording</button>`;
+}
+function emailIndTab() {
+  return `<p class="small muted">These fill the industry-specific parts of each email. Add each landing page URL once it's live.</p>` +
+    INDUSTRY_NAMES.map(n => { const v = S.email.industries[n] || {}; return `<div class="list-item"><div class="grow"><div class="title">${esc(n)}</div>
+      <div class="small muted">${esc(v.label || '')} · ${esc(v.audience || '')} · ${esc(v.outcome || '')}</div><div class="small">${esc(v.idea || '')}</div>
+      <div class="small muted">Landing page: ${esc(v.landing || S.email.settings.landingDefault)}</div></div><button class="btn btn-sm" data-act="emailEditInd" data-k="${esc(n)}">Edit</button></div>`; }).join('');
+}
+function emailOpen(id) {
+  const p = S.prospects.find(x => x.id === id); if (!p || !seqActive(p)) return;
+  const step = p.seq.step, r = renderEmail(p, step), cap = num(S.email.settings.dailyLimit), sent = sentOn(todayStr());
+  const mailto = `mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent(r.subject)}&body=${encodeURIComponent(r.body)}`;
+  openModal(`Email ${step + 1} of 8 · ${titleCase(p.business)}`, `
+    ${sent >= cap ? `<div class="warn">You've hit today's cap of ${cap}. Sending more from one inbox raises spam risk.</div>` : ''}
+    ${r.unfilled ? '<div class="warn mt">Some {{fields}} are unfilled. Check before sending.</div>' : ''}
+    <div class="small muted mt">To: ${esc(p.email)}</div>
+    <div class="note mt" style="white-space:pre-wrap"><b>${esc(r.subject)}</b>\n\n${esc(r.body)}</div>
+    <div class="toolbar mt">
+      <a class="btn btn-gold" href="${esc(mailto)}" id="mailGo">Open in Mail</a>
+      <button class="btn" data-act="emailCopy" data-id="${p.id}" data-part="subject">Copy subject</button>
+      <button class="btn" data-act="emailCopy" data-id="${p.id}" data-part="body">Copy body</button>
+    </div>
+    <p class="small muted mt">After you hit send in your mail app, come back and tap <b>Mark sent</b>.</p>
+    <div class="modal-actions">
+      <button class="btn btn-danger" data-act="emailOptOut" data-id="${p.id}" style="margin-right:auto">Opted out</button>
+      <button class="btn" data-act="emailReplied" data-id="${p.id}">They replied</button>
+      <button class="btn btn-gold" data-act="emailSent" data-id="${p.id}">Mark sent</button>
+    </div>`);
+}
+function emailMarkSent(p) {
+  const step = p.seq.step, r = renderEmail(p, step), today = todayStr();
+  p.history.push({type:'Email', date: today, note:`Email ${step + 1}/8: ${r.subject}`, seq:true});
+  p.seq.step = step + 1; p.seq.lastSent = today; p.seq.nextDue = p.seq.step >= 8 ? '' : addDays(today, 7);
+  if (p.status === 'New') p.status = 'In Sequence';
+  save(p.seq.step >= 8 ? 'Email 8 sent: sequence finished' : `Email ${step + 1} sent · next ${fmtShort(p.seq.nextDue)}`);
+}
+function emailEnroll() {
+  const eligible = S.prospects.filter(p => !(p.seq && p.seq.enrolled) && !p.optOut && EMAIL_RE.test(p.email || '') && ['New','In Sequence'].includes(p.status));
+  const noEmail = S.prospects.filter(p => !EMAIL_RE.test(p.email || '')).length;
+  if (!eligible.length) { toast(noEmail ? `No one to enroll: ${noEmail} prospect(s) have no valid email` : 'Everyone with an email is already enrolled', 'error'); return; }
+  const counts = INDUSTRY_NAMES.map(n => ({n, c: eligible.filter(p => p.industry === n).length})).filter(x => x.c);
+  openForm({title:'Enroll in Email 8×8', saveLabel:'Enroll',
+    pre:`<div class="note full">${eligible.length} prospect(s) have a valid email and aren't enrolled. ${noEmail ? noEmail + ' have no email and are skipped. ' : ''}Start dates are spread out so no day goes over your daily cap of ${num(S.email.settings.dailyLimit)}.</div>`,
+    values:{industry:'', start: todayStr()},
+    fields:[{name:'industry', label:'Industry', type:'select', blank:`All (${eligible.length})`, options: counts.map(x => ({value:x.n, label:`${x.n} (${x.c})`}))},
+      {name:'start', label:'First send date', type:'date', required:true},
+      {name:'max', label:'How many to enroll (blank = all)', type:'number', min:1}],
+    onSave: d => {
+      let list = eligible.filter(p => !d.industry || p.industry === d.industry);
+      if (d.max) list = list.slice(0, d.max);
+      // Spread new starts so new email-1 sends stay under the cap, leaving room for follow-ups already scheduled.
+      const cap = Math.max(1, num(S.email.settings.dailyLimit)), load = {};
+      S.prospects.filter(seqActive).forEach(p => { load[p.seq.nextDue] = (load[p.seq.nextDue] || 0) + 1; });
+      let day = d.start;
+      for (const p of list) {
+        while ((load[day] || 0) >= cap) day = addDays(day, 1);
+        p.seq = {enrolled:true, step:0, nextDue: day, lastSent:''}; load[day] = (load[day] || 0) + 1;
+      }
+      save(`${list.length} enrolled · first sends ${fmtShort(d.start)} to ${fmtShort(day)}`); render();
+    }});
+}
+function emailExport() {
+  const list = S.prospects.filter(seqActive);
+  if (!list.length) { toast('No active prospects to export', 'error'); return; }
+  const cols = ['email','first_name','business','industry','industry_label','audience','outcome','content_idea','landing_page','video_url','next_email','next_due'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = list.map(p => { const v = mergeVars(p); return [p.email, v.first_name, v.business, p.industry, v.industry_label, v.audience, v.outcome, v.content_idea, v.landing_page, p.videoUrl || '', p.seq.step + 1, p.seq.nextDue]; });
+  downloadBlob(new Blob([[cols.join(','), ...rows.map(r => r.map(q).join(','))].join('\n')], {type:'text/csv'}), `email-8x8-active-${todayStr()}.csv`);
+  toast(`${list.length} contacts exported for an automated sender`);
+}
+function emailSettings() {
+  const E = S.email.settings;
+  openForm({title:'Email 8×8 settings', values:E,
+    fields:[{name:'senderName', label:'Your name in the signature', required:true},
+      {name:'dailyLimit', label:'Daily send cap', type:'number', min:1, max:200, required:true, help:'Keep this low (20–30) for a normal inbox sending cold email'},
+      {name:'landingDefault', label:'Default link for {{landing_page}}', type:'url', required:true, full:true}],
+    onSave: d => { Object.assign(E, d, {dailyLimit: num(d.dailyLimit)}); save('Email settings saved'); render(); }});
+}
+
+/* =========================================================
+   15. MODULE: SOP LIBRARY
+   ========================================================= */
+const SOP_TEMPLATE = `## Purpose
+What this SOP guarantees for the client.
+
+## Trigger
+What starts this process.
+
+## Before
+1.
+
+## During
+1.
+
+## After / Delivery
+1.
+
+## Quality check
+-
+
+## Timeline
+- `;
+function viewSops() {
+  return `
+  <div class="page-head"><div><h1>SOP Library</h1><p class="muted">Every service gets its own SOP.</p></div>
+    <button class="btn btn-gold" data-act="newSop">+ New SOP from template</button></div>
+  <div class="card"><div class="filters">
+    <input type="search" placeholder="Search SOPs…" data-input="sopsFilter" data-k="q" value="${esc(UI.sops.q)}">
+    <select data-change="sopsFilter" data-k="status">${options(SOP_STATUS, UI.sops.status, 'All statuses')}</select></div>
+    <div id="list">${sopsList()}</div></div>`;
+}
+function sopsList() {
+  const q = UI.sops.q.toLowerCase();
+  const list = sortBy(S.sops.filter(s => (!UI.sops.status || s.status === UI.sops.status) && (!q || [s.code, s.title, s.service, s.content].join(' ').toLowerCase().includes(q))), s => s.code || s.title);
+  if (!list.length) return '<div class="empty">No SOPs match.</div>';
+  return list.map(s => `<details class="list-item" style="display:block"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <b>${esc(s.code ? s.code + ' · ' : '')}${esc(s.title)}</b>${statusBadge(s.status)}<span class="small muted">${esc(s.service || '')}${s.price !== '' && s.price != null ? ' · ' + money(s.price) : ''} · updated ${fmtStamp(s.updated)}</span>
+      <span style="margin-left:auto" class="row-actions"><button class="btn btn-sm" data-act="editSop" data-id="${s.id}">Edit</button><button class="btn btn-sm btn-danger" data-act="delSop" data-id="${s.id}">Delete</button></span></summary>
+      <div class="rich mt">${renderRich(s.content)}</div></details>`).join('');
+}
+function editSop(id) {
+  const s = id ? S.sops.find(x => x.id === id) : null;
+  const nextCode = 'SOP ' + pad(S.sops.length + 1);
+  openForm({title: s ? 'Edit SOP' : 'New SOP', wide:true, values: s || {code: nextCode, status:'Draft', content: SOP_TEMPLATE},
+    fields:[{name:'code', label:'Number', placeholder:'SOP 03'}, {name:'title', label:'Title', required:true},
+      {name:'service', label:'Service', list:'serviceList'}, {name:'price', label:'Price ($)', type:'number', min:0, step:5},
+      {name:'status', label:'Status', type:'select', options:SOP_STATUS},
+      {name:'content', label:'Steps', type:'textarea', rows:18, full:true, help:'"## Heading", "1. step", "- bullet"'}],
+    extra: `<datalist id="serviceList">${SERVICES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`,
+    onSave: d => { d.updated = new Date().toISOString(); if (s) Object.assign(s, d); else S.sops.push({id:uid(), ...d}); save(s ? 'SOP saved' : 'SOP created'); render(); }});
+}
+
+/* =========================================================
+   16. MODULE: WEEKLY SCHEDULE & BOOKINGS
+   ========================================================= */
+function viewSchedule() {
+  const mon = mondayOf(parseYmd(UI.sched.cursor)), ts = todayStr();
+  const days = [...Array(7)].map((_, i) => addDays(ymd(mon), i));
+  const wk = S.bookings.filter(b => b.date >= days[0] && b.date <= days[6] && b.status !== 'Cancelled');
+  const rushCount = wk.filter(b => b.rush).length, missingFee = wk.filter(b => b.rush && !num(b.rushFee)).length;
+  return `
+  <div class="page-head">
+    <div><h1>Weekly Schedule</h1><p class="muted">Mon/Wed/Fri production · Tue/Thu/Sat/Sun client days</p></div>
+    <div class="toolbar"><button class="btn btn-sm" data-act="schedNav" data-d="-7">‹ Prev</button><button class="btn btn-sm" data-act="schedNav" data-d="0">This week</button><button class="btn btn-sm" data-act="schedNav" data-d="7">Next ›</button>
+      <button class="btn btn-gold" data-act="newBooking">+ Booking</button></div>
+  </div>
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Week of</div><div class="value" style="font-size:19px">${fmtDate(days[0])}</div></div>
+    <div class="card stat"><div class="label">Bookings</div><div class="value">${wk.length}</div></div>
+    <div class="card stat"><div class="label">Booked revenue</div><div class="value">${money(wk.filter(countsAsShoot).reduce((a, b) => a + bookingTotal(b), 0))}</div></div>
+    <div class="card stat"><div class="label">Rush orders</div><div class="value ${rushCount ? 'neg' : ''}">${rushCount}</div><div class="hint">${missingFee ? `<span class="neg">${missingFee} missing a rush fee</span>` : ''}</div></div>
+  </div>
+  <div class="week mt">${days.map(ds => {
+    const prod = isProductionDate(ds), dow = parseYmd(ds).getDay();
+    const bk = sortBy(S.bookings.filter(b => b.date === ds), b => b.time || '');
+    return `<div class="wk-col ${prod ? 'prod' : ''} ${ds === ts ? 'today' : ''}">
+      <div class="wk-head"><b>${fmtShort(ds)}</b><span class="badge ${prod ? 'b-dark' : 'b-gold'}">${prod ? 'PRODUCTION' : 'CLIENT'}</span></div>
+      ${prod ? `<div class="small"><b>Office hours</b> ${OFFICE_HOURS}</div>
+        <details><summary class="small" style="cursor:pointer">Production blocks</summary>${PROD_BLOCKS.map(b => `<div class="block mt" style="margin-top:4px"><b>${esc(b[0])}</b>${esc(b[1])}</div>`).join('')}</details>` : ''}
+      ${dow === 0 ? '<div class="block"><b>Evening</b>Sunday scheduling session</div>' : ''}
+      ${bk.map(bookingRow).join('')}
+      <button class="btn btn-sm btn-ghost" data-act="newBookingOn" data-date="${ds}">+ ${prod ? 'Rush booking' : 'Booking'}</button></div>`;
+  }).join('')}</div>`;
+}
+function bookingRow(b) {
+  return `<div class="booking ${b.rush ? 'rush' : ''}" data-act="editBooking" data-id="${b.id}">
+    <div style="display:flex;justify-content:space-between;gap:6px"><b>${fmtTime(b.time) || 'TBD'}</b>${b.rush ? '<span class="badge b-red">RUSH</span>' : ''}</div>
+    <div><b>${esc(b.client)}</b></div><div class="muted small">${esc(b.service || '')}</div>
+    <div class="small" style="display:flex;justify-content:space-between;gap:6px;margin-top:3px"><span>${money(bookingTotal(b))}${b.rush ? ` <span class="muted">(incl. ${money(b.rushFee)} rush)</span>` : ''}</span>${statusBadge(b.status)}</div></div>`;
+}
+function editBooking(id, preset = {}) {
+  const b = id ? S.bookings.find(x => x.id === id) : null;
+  openForm({title: b ? 'Edit booking' : 'New booking', values: b || {date: preset.date || nextClientDay(todayStr()), time:'10:00', status:'Booked', ...preset},
+    fields:[{name:'client', label:'Client name', required:true}, {name:'service', label:'Service', list:'svcList', required:true},
+      {name:'date', label:'Date', type:'date', required:true}, {name:'time', label:'Time', type:'time'},
+      {name:'price', label:'Price ($)', type:'number', min:0, step:5, required:true}, {name:'status', label:'Status', type:'select', options:BOOKING_STATUS},
+      {name:'rushFee', label:'Rush fee ($)', type:'number', min:0, step:5, help:'Production-day bookings only'},
+      {name:'notes', label:'Notes', type:'textarea', rows:2, full:true}],
+    pre:`<div class="warn full hidden" id="rushWarn">RUSH ORDER: this date is a production day (Mon/Wed/Fri). Enter a rush fee.</div>`,
+    extra:`<datalist id="svcList">${[...new Set([...SERVICES, ...S.sops.map(s => s.service).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist><div class="small muted full" id="priceHint"></div>`,
+    onInput: (d, form) => {
+      const rush = isProductionDate(d.date);
+      $('#rushWarn', form).classList.toggle('hidden', !rush);
+      $('[data-field="rushFee"]', form).classList.toggle('hidden', !rush);
+      const xmas = /christmas/i.test(d.service) && isDate(d.date);
+      if (xmas) { const dow = parseYmd(d.date).getDay(); const price = (dow >= 1 && dow <= 4) ? 300 : 320; $('#priceHint', form).textContent = `Christmas offer price for this day: $${price}${d.date.slice(5) > '12-20' ? ' (note: offer ends Dec 20)' : ''}`; if (form.elements.price.value === '') form.elements.price.value = price; }
+      else $('#priceHint', form).textContent = 'Services are priced $250–$600.';
+    },
+    onDelete: b ? () => confirmDialog(`Delete booking for ${b.client} on ${fmtDate(b.date)}?`, () => { S.bookings = S.bookings.filter(x => x.id !== b.id); save('Booking deleted'); closeModal(); render(); }) : null,
+    onSave: d => {
+      d.rush = isProductionDate(d.date);
+      if (!d.rush) d.rushFee = '';
+      if (d.rush && !num(d.rushFee)) toast('Saved as RUSH with no rush fee. Add one so revenue is right.', 'error');
+      if (b) Object.assign(b, d); else S.bookings.push({id:uid(), ...d});
+      save(b ? 'Booking saved' : (d.rush ? 'Rush booking added' : 'Booking added')); render();
+    }});
+}
+function nextClientDay(ds) { let d = ds; while (isProductionDate(d)) d = addDays(d, 1); return d; }
+
+/* =========================================================
+   17. MODULE: TASKS
+   ========================================================= */
+function viewTasks() {
+  const open = S.tasks.filter(t => t.status !== 'Done').length;
+  return `
+  <div class="page-head"><div><h1>Tasks</h1><p class="muted">${open} open · ${S.tasks.length - open} done</p></div>
+    <button class="btn btn-gold" data-act="newTask">+ Task</button></div>
+  <div class="card"><div class="filters">
+    <input type="search" placeholder="Search tasks…" data-input="tasksFilter" data-k="q" value="${esc(UI.tasks.q)}">
+    <select data-change="tasksFilter" data-k="priority">${options(PRIORITIES, UI.tasks.priority, 'All priorities')}</select>
+    <label class="check"><input type="checkbox" data-change="tasksFilter" data-k="showDone" ${UI.tasks.showDone ? 'checked' : ''}> Show completed</label></div>
+    <div id="list">${tasksList()}</div></div>`;
+}
+function tasksList() {
+  const f = UI.tasks, q = f.q.toLowerCase();
+  const list = S.tasks.filter(t => (f.showDone || t.status !== 'Done') && (!f.priority || t.priority === f.priority) && (!q || (t.title + ' ' + (t.notes || '')).toLowerCase().includes(q)));
+  if (!list.length) return '<div class="empty">No tasks match.</div>';
+  return TASK_AREAS.map(area => {
+    const items = list.filter(t => t.area === area).sort((a, b) => (a.status === 'Done') - (b.status === 'Done') || PRI_RANK[a.priority] - PRI_RANK[b.priority] || ((a.due || '9999') < (b.due || '9999') ? -1 : 1));
+    return items.length ? `<h4>${esc(area)} <span class="muted">(${items.filter(t => t.status !== 'Done').length} open)</span></h4>${items.map(taskRow).join('')}` : '';
+  }).join('');
+}
+function taskRow(t) {
+  const overdue = t.due && t.due < todayStr() && t.status !== 'Done';
+  return `<div class="task ${t.status === 'Done' ? 'done' : ''}"><input type="checkbox" data-change="toggleTask" data-id="${t.id}" ${t.status === 'Done' ? 'checked' : ''} aria-label="Complete">
+    <div class="grow" style="flex:1;min-width:0"><div class="title">${esc(t.title)}</div>
+    <div class="small muted">${esc(t.area)}${t.due ? ` · <span class="${overdue ? 'neg' : ''}">due ${fmtShort(t.due)}</span>` : ''}${t.notes ? ' · ' + esc(t.notes) : ''}</div></div>
+    ${statusBadge(t.priority)}${t.status === 'In Progress' ? statusBadge(t.status) : ''}
+    <button class="btn btn-sm btn-ghost" data-act="editTask" data-id="${t.id}">Edit</button></div>`;
+}
+function editTask(id) {
+  const t = id ? S.tasks.find(x => x.id === id) : null;
+  openForm({title: t ? 'Edit task' : 'New task', values: t || {area:'Marketing', priority:'Medium', status:'To Do'},
+    fields:[{name:'title', label:'Title', required:true, full:true}, {name:'area', label:'Area', type:'select', options:TASK_AREAS},
+      {name:'priority', label:'Priority', type:'select', options:PRIORITIES}, {name:'due', label:'Due date', type:'date'},
+      {name:'status', label:'Status', type:'select', options:TASK_STATUS}, {name:'notes', label:'Notes', type:'textarea', rows:3, full:true}],
+    onDelete: t ? () => confirmDialog(`Delete task "${t.title}"?`, () => { S.tasks = S.tasks.filter(x => x.id !== t.id); save('Task deleted'); closeModal(); render(); }) : null,
+    onSave: d => { if (t) Object.assign(t, d); else S.tasks.push({id:uid(), created:new Date().toISOString(), ...d}); save(t ? 'Task saved' : 'Task added'); render(); }});
+}
+
+/* =========================================================
+   18. MODULE: NUMBERS LOG (actuals vs projection)
+   ========================================================= */
+const NUM_FIELDS = [
+  {name:'shoots', label:'Shoots completed', type:'number', min:0}, {name:'revenue', label:'Revenue ($)', type:'number', min:0},
+  {name:'adSpend', label:'Ad spend ($)', type:'number', min:0}, {name:'prospects', label:'New prospects contacted', type:'number', min:0},
+  {name:'replies', label:'Replies', type:'number', min:0}, {name:'meetings', label:'Meetings', type:'number', min:0},
+  {name:'clients', label:'New clients', type:'number', min:0}, {name:'reviews', label:'Google reviews (new)', type:'number', min:0},
+];
+function viewNumbers() {
+  const keys = [...new Set([...projMonths().map(m => m.key), ...Object.keys(S.numbers), ym(todayStr())])].sort();
+  const pm = Object.fromEntries(projMonths().map(m => [m.key, m]));
+  const logged = keys.filter(k => S.numbers[k]);
+  const sum = f => logged.reduce((a, k) => a + num(S.numbers[k][f]), 0);
+  const variance = (a, p, fmt) => { const d = a - p; return `<div>${fmt(a)}</div><div class="small ${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : ''}${fmt(d)} vs ${fmt(p)}</div>`; };
+  return `
+  <div class="page-head"><div><h1>Numbers Log</h1><p class="muted">Monthly actuals vs the Projections plan. Projected revenue = projected shoots × ${money(S.proj.ticket)}.</p></div>
+    <button class="btn btn-gold" data-act="editNumbers" data-k="${ym(todayStr())}">+ Log this month</button></div>
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Shoots (logged months)</div><div class="value">${sum('shoots')}</div></div>
+    <div class="card stat"><div class="label">Revenue</div><div class="value">${money(sum('revenue'))}</div></div>
+    <div class="card stat"><div class="label">Reply rate</div><div class="value">${sum('prospects') ? Math.round(sum('replies') / sum('prospects') * 100) : 0}%</div><div class="hint">${sum('replies')} of ${sum('prospects')} contacted</div></div>
+    <div class="card stat"><div class="label">Prospect → client</div><div class="value">${sum('prospects') ? (sum('clients') / sum('prospects') * 100).toFixed(1) : 0}%</div><div class="hint">Plan assumes ${S.proj.conv}%</div></div>
+  </div>
+  <div class="card mt"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Month</th><th>Shoots</th><th>Revenue</th><th>Profit</th><th class="right">Prospects</th><th class="right">Replies</th><th class="right">Meetings</th><th class="right">Clients</th><th class="right">Reviews</th><th></th></tr></thead><tbody>
+  ${keys.map(k => {
+    const a = S.numbers[k], p = pm[k], projShoots = p ? p.shoots : num(S.proj.shoots), projRev = projShoots * S.proj.ticket;
+    if (!a) return `<tr><td class="nowrap">${monthLabel(k)}</td><td class="muted">plan ${projShoots}</td><td class="muted">plan ${money(projRev)}</td><td class="muted">plan ${money(projRev - monthExpenses())}</td><td colspan="5" class="muted small">Not logged</td><td><button class="btn btn-sm" data-act="editNumbers" data-k="${k}">Log</button></td></tr>`;
+    const profit = num(a.revenue) - fixedTotal() - num(a.adSpend), projProfit = projRev - monthExpenses();
+    return `<tr><td class="nowrap"><b>${monthLabel(k)}</b></td><td>${variance(num(a.shoots), projShoots, String)}</td><td>${variance(num(a.revenue), projRev, money)}</td><td>${variance(profit, projProfit, money)}</td>
+      <td class="right">${num(a.prospects)}</td><td class="right">${num(a.replies)}</td><td class="right">${num(a.meetings)}</td><td class="right">${num(a.clients)}</td><td class="right">${num(a.reviews)}</td>
+      <td><div class="row-actions"><button class="btn btn-sm btn-ghost" data-act="editNumbers" data-k="${k}">Edit</button><button class="btn btn-sm btn-danger" data-act="delNumbers" data-k="${k}">Delete</button></div></td></tr>`;
+  }).join('')}</tbody></table></div>
+  <p class="small muted mt">Actual profit = revenue − fixed expenses − actual ad spend. Tip: the Weekly Schedule shows booked revenue; log the final number here at month end.</p></div>`;
+}
+function editNumbers(key) {
+  const a = S.numbers[key];
+  const mk = ym(todayStr()), booked = S.bookings.filter(b => ym(b.date) === key && b.status === 'Completed');
+  openForm({title: `Numbers: ${monthLabel(key)}`, values: a || {month:key, shoots: booked.length || '', revenue: booked.length ? booked.reduce((s, b) => s + bookingTotal(b), 0) : ''},
+    pre: !a && booked.length ? `<div class="note full">Pre-filled from ${booked.length} completed booking(s) in the schedule.</div>` : '',
+    fields:[{name:'month', label:'Month (YYYY-MM)', type:'month', required:true, full:true}, ...NUM_FIELDS, {name:'notes', label:'Notes', type:'textarea', rows:2, full:true}],
+    onSave: d => {
+      if (!/^\d{4}-\d{2}$/.test(d.month)) { toast('Month must be YYYY-MM', 'error'); return false; }
+      const exists = S.numbers[d.month] && d.month !== key;
+      if (exists && !confirm(`${monthLabel(d.month)} already has numbers. Overwrite?`)) return false;
+      if (d.month !== key) delete S.numbers[key];
+      NUM_FIELDS.forEach(f => d[f.name] = d[f.name] === '' ? 0 : num(d[f.name]));
+      S.numbers[d.month] = d; save('Numbers saved for ' + monthLabel(d.month)); render();
+    }});
+}
+
+/* =========================================================
+   18b. MODULE: PAY & INVEST (biweekly payroll + surplus allocation)
+   Waterfall per pay cycle: revenue in − operating costs (incl. payroll + ADP)
+   = surplus → tax reserve → emergency fund (until full) → goal fund → investing → cash buffer.
+   ========================================================= */
+const expByTag = t => S.proj.expenses.find(e => e.tag === t);
+function payrollCost() { const p = expByTag('payroll'), a = expByTag('adp'); return {cash: p ? num(p.amt) : 0, fee: a ? num(a.amt) : 0}; }
+function nextCheckDate(from = todayStr()) {
+  let d = S.invest.payAnchor; if (!isDate(d)) return '';
+  while (d < from) d = addDays(d, 14);
+  while (addDays(d, -14) >= from) d = addDays(d, -14);
+  return d;
+}
+const cycleOperating = () => monthExpenses() / BIWEEKLY_TO_MONTH; // monthly costs expressed per 2-week cycle
+const emergencyTarget = () => monthExpenses() * num(S.invest.emergencyMonths);
+function investBalances() {
+  const L = S.invest.log;
+  return {tax: L.reduce((a, x) => a + num(x.tax), 0), emergency: num(S.invest.startEmergency) + L.reduce((a, x) => a + num(x.emergency), 0),
+    goal: L.reduce((a, x) => a + num(x.goal), 0), invest: L.reduce((a, x) => a + num(x.invest), 0)};
+}
+/* Pure allocation: unused emergency/goal share (fund full) rolls into investing. */
+function allocate(revenue, operating, bal) {
+  const I = S.invest, surplus = revenue - operating;
+  const r = {revenue, operating, surplus, tax:0, emergency:0, goal:0, invest:0, buffer:0};
+  if (surplus <= 0) return r;
+  r.tax = surplus * num(I.taxPct) / 100;
+  const after = surplus - r.tax, emShare = after * num(I.emergencyPct) / 100, goalShare = after * num(I.goalPct) / 100;
+  r.emergency = Math.min(Math.max(0, emergencyTarget() - bal.emergency), emShare);
+  r.goal = Math.min(num(I.goalTarget) > 0 ? Math.max(0, num(I.goalTarget) - bal.goal) : Infinity, goalShare);
+  r.invest = after * num(I.investPct) / 100 + (emShare - r.emergency) + (goalShare - r.goal);
+  r.buffer = after - r.emergency - r.goal - r.invest;
+  return r;
+}
+function cycleRevenueAuto(check) {
+  const from = addDays(check, -13);
+  const bk = S.bookings.filter(b => b.status === 'Completed' && b.date >= from && b.date <= check);
+  return {total: bk.reduce((a, b) => a + bookingTotal(b), 0), count: bk.length, from};
+}
+function payrollNote() {
+  const d = nextCheckDate(); if (!d) return '';
+  const {cash, fee} = payrollCost(), days = daysBetween(todayStr(), d);
+  return `<div class="note" style="margin-bottom:16px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+    <span><b>Next payroll ${days === 0 ? 'today' : 'in ' + days + ' day' + (days > 1 ? 's' : '')}</b> · ${fmtShort(d)} · ${money2(cash + fee)} needed in the ADP account (${money2(cash)} payroll + ${money2(fee)} fee)</span><a href="#invest">Pay & Invest</a></div>`;
+}
+const money2 = n => (n < 0 ? '-$' : '$') + Math.abs(num(n)).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+
+function viewInvest() {
+  const I = S.invest, {cash, fee} = payrollCost(), bal = investBalances(), emT = emergencyTarget();
+  if (!UI.invest.check) UI.invest.check = nextCheckDate();
+  const perRun = cash + fee;
+  const pctSum = num(I.emergencyPct) + num(I.goalPct) + num(I.investPct);
+  return `
+  <div class="page-head">
+    <div><h1>Pay & Invest</h1><p class="muted">Biweekly payroll, and where every dollar of surplus goes each pay cycle.</p></div>
+    <div class="toolbar"><button class="btn" data-act="investSettings">Settings</button><button class="btn btn-gold" data-act="logCycle">Log this cycle</button></div>
+  </div>
+  <div class="note" style="margin-bottom:16px">This is a savings system, not personal investment advice. I'm not a licensed advisor; confirm the tax % and account types with a CPA.</div>
+  ${pctSum > 100 ? '<div class="warn" style="margin-bottom:16px">Emergency + goal + investing percentages add up to more than 100%. Fix in Settings.</div>' : ''}
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Next payroll</div><div class="value" style="font-size:20px">${fmtShort(nextCheckDate())}</div><div class="hint">${money2(perRun)} per run incl. ADP fee</div></div>
+    <div class="card stat"><div class="label">Payroll cost / month</div><div class="value">${money(perRun * BIWEEKLY_TO_MONTH)}</div><div class="hint">${money(perRun * CYCLES_PER_YEAR)} per year (26 runs)</div></div>
+    <div class="card stat"><div class="label">Emergency fund</div><div class="value">${money(bal.emergency)}</div>
+      <div class="progress ${bal.emergency >= emT ? 'ok' : ''}"><div style="width:${emT ? Math.min(100, bal.emergency / emT * 100) : 0}%"></div></div><div class="hint">Target ${money(emT)} (${num(I.emergencyMonths)} months)</div></div>
+    <div class="card stat"><div class="label">Invested to date</div><div class="value">${money(bal.invest)}</div><div class="hint">Tax reserve set aside ${money(bal.tax)}</div></div>
+  </div>
+
+  <div class="grid g2 mt">
+    <div class="card">
+      <div class="card-head"><h3>Pay cycle calculator</h3>
+        <div class="toolbar"><button class="btn btn-sm" data-act="cycleNav" data-d="-14">‹</button><button class="btn btn-sm" data-act="cycleNav" data-d="0">Current</button><button class="btn btn-sm" data-act="cycleNav" data-d="14">›</button></div></div>
+      <div id="cycleBox">${cycleBox()}</div>
+    </div>
+    <div class="card">
+      <h3>Payroll breakdown (per run)</h3>
+      <table class="tbl"><tbody>
+        <tr><td>Net deposit to you</td><td class="right">${money2(I.netPay)}</td></tr>
+        <tr><td>Payroll taxes</td><td class="right">${money2(I.payTaxes)}</td></tr>
+        <tr><td><b>Cash required (ADP)</b></td><td class="right"><b>${money2(cash)}</b></td></tr>
+        <tr><td>ADP processing fee</td><td class="right">${money2(fee)}</td></tr>
+        <tr><td><b>Total per payroll</b></td><td class="right"><b>${money2(perRun)}</b></td></tr>
+        <tr><td class="muted">Monthly equivalent (×26÷12)</td><td class="right muted">${money2(perRun * BIWEEKLY_TO_MONTH)}</td></tr>
+      </tbody></table>
+      ${cash ? `<p class="small mt ${fee / cash > 0.1 ? 'neg' : 'muted'}">The ADP fee is ${Math.round(fee / cash * 100)}% of the payroll it processes (${money(fee * CYCLES_PER_YEAR)}/yr).${fee / cash > 0.1 ? ' Worth price-checking other payroll providers.' : ''}</p>` : ''}
+      <p class="small muted">These two lines are in Projections → Fixed expenses (every 2 weeks), so break-even and profit already include them. Break-even is now <b>${breakEvenShoots()} shoots/month</b>.</p>
+    </div>
+  </div>
+
+  <div class="card mt">
+    <div class="card-head"><h3>12-month projection: where the surplus goes</h3><span class="small muted">Uses the Projections ramp and your current percentages</span></div>
+    <div class="tbl-wrap">${investProjection()}</div>
+  </div>
+
+  <div class="card mt">
+    <div class="card-head"><h3>Logged pay cycles</h3></div>
+    ${I.log.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Check date</th><th class="right">Revenue</th><th class="right">Surplus</th><th class="right">Tax</th><th class="right">Emergency</th><th class="right">${esc(I.goalName)}</th><th class="right">Invested</th><th>Account</th><th></th></tr></thead><tbody>
+      ${sortBy(I.log, x => x.checkDate).reverse().map(x => `<tr><td class="nowrap">${fmtShort(x.checkDate)}</td><td class="right">${money(x.revenue)}</td><td class="right ${num(x.surplus) >= 0 ? '' : 'neg'}">${money(x.surplus)}</td><td class="right">${money(x.tax)}</td><td class="right">${money(x.emergency)}</td><td class="right">${money(x.goal)}</td><td class="right"><b>${money(x.invest)}</b></td><td class="small">${esc(x.account || '')}</td>
+        <td><div class="row-actions"><button class="btn btn-sm btn-ghost" data-act="logCycle" data-id="${x.id}">Edit</button><button class="btn btn-sm btn-danger" data-act="delCycle" data-id="${x.id}">Delete</button></div></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty">No cycles logged yet. After each payroll, hit "Log this cycle" and record what you actually moved.</div>'}
+  </div>
+
+  <div class="card mt">
+    <div class="card-head"><h3>Investment strategy</h3><button class="btn btn-sm" data-act="editPlan" data-id="invest">Edit</button></div>
+    <div class="rich">${renderRich((S.plan.find(x => x.id === 'invest') || {}).content || INVEST_STRATEGY)}</div>
+  </div>`;
+}
+function cycleBox() {
+  const I = S.invest, check = UI.invest.check, auto = cycleRevenueAuto(check);
+  const rev = UI.invest.rev[check] != null ? UI.invest.rev[check] : auto.total;
+  const r = allocate(num(rev), cycleOperating(), investBalances());
+  const row = (label, v, where, cls = '') => `<tr><td>${label}${where ? `<div class="small muted">${where}</div>` : ''}</td><td class="right ${cls}">${money2(v)}</td></tr>`;
+  return `<p class="small muted">Cycle ${fmtShort(auto.from)} – ${fmtShort(check)} (payroll date). ${auto.count} completed booking(s) found.</p>
+    <div class="field"><label>Revenue collected this cycle ($)</label><input type="number" min="0" step="0.01" data-inv-rev="${check}" value="${rev}"><small>Auto-filled from completed bookings; type the real number if different.</small></div>
+    <table class="tbl mt"><tbody>
+      ${row('Revenue in', r.revenue)}
+      ${row('− Operating costs (incl. payroll + ADP)', r.operating, 'Fixed + ad spend, per 2 weeks')}
+      ${row('<b>Surplus</b>', r.surplus, '', r.surplus >= 0 ? 'pos' : 'neg')}
+      ${r.surplus > 0 ? `
+      ${row(`Tax reserve (${num(I.taxPct)}%)`, r.tax, 'Separate savings, never invested')}
+      ${row('Emergency fund', r.emergency, r.emergency ? 'High-yield savings' : 'Full, share rolled into investing')}
+      ${num(I.goalPct) ? row(esc(I.goalName), r.goal, 'Cash / high-yield savings / T-bills') : ''}
+      ${row('<b>Invest this cycle</b>', r.invest, 'Long-term account, same day every payroll', 'pos')}
+      ${row('Cash buffer (stays in business)', r.buffer)}` : `<tr><td colspan="2"><div class="warn">Revenue didn't cover costs this cycle (short ${money2(-r.surplus)}). Invest $0 and keep the cash.</div></td></tr>`}
+    </tbody></table>`;
+}
+function investProjection() {
+  const bal = investBalances(); let cum = bal.invest, em = bal.emergency, goal = bal.goal;
+  const rows = projRows().map(m => {
+    const r = allocate(m.rev, m.exp, {emergency: em, goal}); em += r.emergency; goal += r.goal; cum += r.invest;
+    return `<tr><td class="nowrap">${m.label}</td><td class="right">${m.shoots}</td><td class="right">${money(m.rev)}</td><td class="right ${r.surplus >= 0 ? '' : 'neg'}">${money(r.surplus)}</td><td class="right">${money(r.tax)}</td><td class="right">${money(r.emergency)}</td>${num(S.invest.goalPct) ? `<td class="right">${money(r.goal)}</td>` : ''}<td class="right"><b>${money(r.invest)}</b><div class="small muted">${money(r.invest / BIWEEKLY_TO_MONTH)}/cycle</div></td><td class="right">${money(cum)}</td></tr>`;
+  }).join('');
+  return `<table class="tbl"><thead><tr><th>Month</th><th class="right">Shoots</th><th class="right">Revenue</th><th class="right">Surplus</th><th class="right">Tax</th><th class="right">Emergency</th>${num(S.invest.goalPct) ? `<th class="right">${esc(S.invest.goalName)}</th>` : ''}<th class="right">Invest</th><th class="right">Total invested</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted mt">Monthly surplus = revenue − all fixed costs (payroll included) − ad spend. Not counted: market returns, rush fees, and taxes beyond the reserve.</p>`;
+}
+function investSettings() {
+  const I = S.invest, {cash, fee} = payrollCost();
+  openForm({title:'Pay & Invest settings', values:{...I, cash, fee},
+    pre:'<div class="note full">Percentages after the tax reserve: emergency + goal + investing must be 100% or less. Whatever is left is the cash buffer.</div>',
+    fields:[
+      {name:'taxPct', label:'Tax reserve (% of surplus)', type:'number', min:0, max:60, step:1, required:true, help:'Confirm with your CPA'},
+      {name:'emergencyPct', label:'Emergency fund (%)', type:'number', min:0, max:100, required:true},
+      {name:'investPct', label:'Investing (%)', type:'number', min:0, max:100, required:true},
+      {name:'goalPct', label:'Goal fund (%)', type:'number', min:0, max:100, required:true},
+      {name:'goalName', label:'Goal fund name'}, {name:'goalTarget', label:'Goal target ($, 0 = no cap)', type:'number', min:0},
+      {name:'emergencyMonths', label:'Emergency target (months of expenses)', type:'number', min:0, max:12, step:0.5, required:true},
+      {name:'startEmergency', label:'Emergency savings you already have ($)', type:'number', min:0},
+      {name:'payAnchor', label:'A payroll check date', type:'date', required:true, help:'Cycles repeat every 14 days from here'},
+      {name:'cash', label:'Payroll cash required per run ($)', type:'number', min:0, step:0.01, required:true},
+      {name:'netPay', label:'Net deposit to you ($)', type:'number', min:0, step:0.01},
+      {name:'payTaxes', label:'Payroll taxes ($)', type:'number', min:0, step:0.01},
+      {name:'fee', label:'ADP fee per run ($)', type:'number', min:0, step:0.01, required:true}],
+    onSave: d => {
+      if (num(d.emergencyPct) + num(d.goalPct) + num(d.investPct) > 100) { toast('Emergency + goal + investing must be 100% or less', 'error'); return false; }
+      const {cash, fee, ...rest} = d;
+      ['taxPct','emergencyPct','investPct','goalPct','goalTarget','emergencyMonths','startEmergency','netPay','payTaxes'].forEach(k => rest[k] = num(rest[k]));
+      Object.assign(S.invest, rest);
+      const p = expByTag('payroll'), a = expByTag('adp');
+      if (p) p.amt = num(cash); else S.proj.expenses.push({id:uid(), tag:'payroll', name:'Owner payroll (ADP cash required)', amt:num(cash), freq:'biweekly'});
+      if (a) a.amt = num(fee); else S.proj.expenses.push({id:uid(), tag:'adp', name:'ADP processing fee', amt:num(fee), freq:'biweekly'});
+      UI.invest.check = null; save('Pay & Invest settings saved'); render();
+    }});
+}
+function logCycle(id) {
+  const ex = id ? S.invest.log.find(x => x.id === id) : null;
+  let values;
+  if (ex) values = {...ex};
+  else {
+    const check = UI.invest.check, auto = cycleRevenueAuto(check);
+    const rev = UI.invest.rev[check] != null ? num(UI.invest.rev[check]) : auto.total;
+    const r = allocate(rev, cycleOperating(), investBalances());
+    const round = v => Math.round(v * 100) / 100;
+    values = {checkDate: check, revenue: round(r.revenue), surplus: round(r.surplus), tax: round(r.tax), emergency: round(r.emergency), goal: round(r.goal), invest: round(r.invest)};
+  }
+  openForm({title: ex ? 'Edit pay cycle' : 'Log pay cycle', values,
+    pre:'<div class="note full">Pre-filled with the recommended amounts. Change them to what you actually moved.</div>',
+    fields:[{name:'checkDate', label:'Payroll check date', type:'date', required:true}, {name:'revenue', label:'Revenue collected ($)', type:'number', min:0, step:0.01},
+      {name:'surplus', label:'Surplus ($)', type:'number', step:0.01}, {name:'tax', label:'Moved to tax reserve ($)', type:'number', min:0, step:0.01},
+      {name:'emergency', label:'Moved to emergency fund ($)', type:'number', min:0, step:0.01}, {name:'goal', label:`Moved to ${S.invest.goalName} ($)`, type:'number', min:0, step:0.01},
+      {name:'invest', label:'Actually invested ($)', type:'number', min:0, step:0.01}, {name:'account', label:'Invested in (account)', placeholder:'e.g. Solo 401(k), brokerage'},
+      {name:'notes', label:'Notes', type:'textarea', rows:2, full:true}],
+    onSave: d => {
+      ['revenue','surplus','tax','emergency','goal','invest'].forEach(k => d[k] = num(d[k]));
+      const dup = S.invest.log.find(x => x.checkDate === d.checkDate && x !== ex);
+      if (dup && !confirm(`${fmtDate(d.checkDate)} is already logged. Replace it?`)) return false;
+      if (dup) S.invest.log = S.invest.log.filter(x => x !== dup);
+      if (ex) Object.assign(ex, d); else S.invest.log.push({id:uid(), ...d});
+      save(`Cycle logged: ${money2(d.invest)} invested`); render();
+    }});
+}
+AFTER.invest = () => {};
+
+/* =========================================================
+   19. BACKUP: EXPORT / IMPORT (JSON, includes uploaded files)
+   ========================================================= */
+const blobToDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+function dataURLToBlob(url) {
+  const [head, body] = url.split(','); const mime = (head.match(/data:([^;]*)/) || [])[1] || 'application/octet-stream';
+  const bin = atob(body); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {type: mime});
+}
+async function exportData() {
+  toast('Preparing backup…');
+  const files = {}; let missing = 0;
+  for (const d of S.docs.filter(x => x.kind === 'file')) {
+    try { const b = await FileDB.get(d.id); if (b) files[d.id] = await blobToDataURL(b); else missing++; } catch { missing++; }
+  }
+  S.meta.lastExport = new Date().toISOString(); persist();
+  const payload = {app:'stories-studios-command-center', exportedAt: S.meta.lastExport, data: S, files};
+  downloadBlob(new Blob([JSON.stringify(payload)], {type:'application/json'}), `stories-studios-backup-${todayStr()}.json`);
+  save(`Backup exported${missing ? ` (${missing} file(s) missing)` : ''}`);
+}
+function importData(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    let payload;
+    try { payload = JSON.parse(r.result); } catch { toast('That file is not valid JSON', 'error'); return; }
+    const data = payload && payload.app === 'stories-studios-command-center' ? payload.data : null;
+    if (!data || data.version !== DATA_VERSION) { toast('Not a Stories Studios Command Center backup', 'error'); return; }
+    confirmDialog(`Replace ALL current data with the backup from ${fmtStamp(payload.exportedAt)}? This cannot be undone. Export first if unsure.`, async () => {
+      try {
+        await FileDB.clear();
+        for (const [id, url] of Object.entries(payload.files || {})) await FileDB.put(id, dataURLToBlob(url));
+        S = normalize(data); save('Backup restored'); render();
+      } catch (e) { toast('Restore failed: ' + e.message, 'error'); }
+    }, 'Replace data');
+  };
+  r.readAsText(file);
+}
+
+/* =========================================================
+   20. EVENT WIRING (delegated: data-act / data-input / data-change)
+   ========================================================= */
+const ACTIONS = {
+  openNav: () => document.body.classList.add('nav-open'),
+  closeNav: () => document.body.classList.remove('nav-open'),
+  closeModal,
+  exportData,
+  importPick: () => $('#importFile').click(),
+  // Quick adds
+  newPost: () => editPost(null),
+  newPostOn: d => editPost(null, {date: d.date, status:'Draft'}),
+  editPost: d => editPost(d.id),
+  delPost: d => { const p = S.posts.find(x => x.id === d.id); if (p) confirmDialog(`Delete post "${p.title}"?`, () => removePost(p.id)); },
+  copyCaption: d => { const p = S.posts.find(x => x.id === d.id); if (p) copyText(p.caption); },
+  socialView: d => { UI.social.view = d.v; render(); },
+  socialNav: d => { const c = parseYmd(UI.social.cursor), n = +d.d; if (!n) UI.social.cursor = todayStr(); else if (UI.social.view === 'month') UI.social.cursor = ymd(new Date(c.getFullYear(), c.getMonth() + n, 1)); else UI.social.cursor = addDays(UI.social.cursor, 7 * n); $('#list').innerHTML = socialBody(); },
+  genRecurring: () => { const n = generateRecurring(14); save(n ? `${n} recurring post${n > 1 ? 's' : ''} added` : 'Recurring posts are already up to date'); render(); },
+  editTpl: d => editTpl(d.id),
+  newProspect: () => editProspect(null),
+  editProspect: d => editProspect(d.id),
+  delProspect: d => { const p = S.prospects.find(x => x.id === d.id); if (p) confirmDialog(`Delete prospect "${p.business}" and its touch history?`, () => { S.prospects = S.prospects.filter(x => x.id !== p.id); save('Prospect deleted'); render(); }); },
+  logTouch: d => logTouch(d.id),
+  outreachTab: d => { UI.outreach.tab = d.k; render(); },
+  importCsv, exportCsv,
+  emailTab: d => { UI.email.tab = d.k; render(); },
+  emailEnroll: () => emailEnroll(),
+  emailExport: () => emailExport(),
+  emailSettings: () => emailSettings(),
+  emailOpen: d => emailOpen(d.id),
+  emailCopy: d => { const p = S.prospects.find(x => x.id === d.id); if (p) { const r = renderEmail(p, p.seq.step); copyText(d.part === 'subject' ? r.subject : r.body); } },
+  emailSent: d => { const p = S.prospects.find(x => x.id === d.id); if (p && seqActive(p)) { emailMarkSent(p); closeModal(); render(); } },
+  emailReplied: d => { const p = S.prospects.find(x => x.id === d.id); if (!p) return; p.status = 'Replied'; p.history.push({type:'Email', date: todayStr(), note:'Replied to email sequence', seq:false}); save('Marked replied · sequence stopped. Follow up personally.'); closeModal(); render(); },
+  emailOptOut: d => { const p = S.prospects.find(x => x.id === d.id); if (!p) return; confirmDialog(`Mark ${titleCase(p.business)} as opted out? They will never be emailed again.`, () => { p.optOut = true; p.status = 'Not Interested'; p.notes = [p.notes, `Opted out of email ${todayStr()}`].filter(Boolean).join(' · '); save('Opted out · removed from all emails'); closeModal(); render(); }, 'Opt out'); },
+  emailEditTpl: (d, el, e) => { e.stopPropagation(); const i = +d.i, t = S.email.templates[i];
+    openForm({title:`Edit email ${i + 1}`, wide:true, values:t, fields:[{name:'subject', label:'Subject', required:true, full:true}, {name:'body', label:'Body', type:'textarea', rows:16, full:true, required:true, help:'Keep {{signature}} at the end: it carries the address and opt-out line the law requires.'}],
+      onSave: v => { if (!/\{\{signature\}\}/.test(v.body)) { toast('Keep {{signature}} in the body (required opt-out + address)', 'error'); return false; } Object.assign(t, v); save(`Email ${i + 1} saved`); render(); }}); },
+  emailResetTpl: () => confirmDialog('Reset all 8 emails to the original wording? Your edits will be lost.', () => { S.email.templates = EMAIL_SEQ_DEFAULT.map((t, i) => ({id:'e' + (i + 1), ...t})); save('Emails reset'); render(); }, 'Reset'),
+  emailEditInd: d => { const n = d.k, v = S.email.industries[n] || (S.email.industries[n] = {});
+    openForm({title:`Wording: ${n}`, values:v, fields:[{name:'label', label:'They are… (plural)', required:true, placeholder:'real estate agents'}, {name:'audience', label:'Their customers', required:true},
+      {name:'outcome', label:'Result they want', required:true, full:true}, {name:'idea', label:'Free video idea (email 2)', type:'textarea', rows:2, full:true, required:true}, {name:'landing', label:'Landing page URL', type:'url', full:true, placeholder:S.email.settings.landingDefault}],
+      onSave: x => { Object.assign(v, x); save('Industry wording saved'); render(); }}); },
+  newTask: () => editTask(null),
+  editTask: d => editTask(d.id),
+  newDoc: () => openModal('Add document', `<p>Upload a file or save a link (Google Docs, Drive, Dropbox).</p><div class="toolbar"><button class="btn btn-gold" data-act="goUpload">Upload file</button><button class="btn" data-act="addLink">Add by link</button></div>`),
+  goUpload: () => { closeModal(); if (UI.route !== 'documents') go('documents'); setTimeout(() => $('#docFiles') && $('#docFiles').click(), 60); },
+  pickFiles: () => $('#docFiles').click(),
+  addLink: () => openForm({title:'Add document by link', values:{category:'Other'},
+    fields:[{name:'title', label:'Title', required:true, full:true}, {name:'url', label:'URL', type:'url', required:true, full:true, placeholder:'https://docs.google.com/…'}, docFields[1], docFields[2]],
+    onSave: d => { S.docs.push({id:uid(), kind:'link', ...d, uploaded: todayStr()}); save('Link added'); if (UI.route === 'documents') $('#list').innerHTML = docsList(); else go('documents'); }}),
+  openDoc: d => openDoc(d.id, false),
+  downloadDoc: d => openDoc(d.id, true),
+  editDoc: d => { const doc = S.docs.find(x => x.id === d.id); if (!doc) return;
+    openForm({title:'Edit document', values:doc, fields: doc.kind === 'link' ? [docFields[0], {name:'url', label:'URL', type:'url', required:true, full:true}, docFields[1], docFields[2]] : docFields,
+      onSave: v => { Object.assign(doc, v); save('Document saved'); $('#list').innerHTML = docsList(); }}); },
+  delDoc: d => { const doc = S.docs.find(x => x.id === d.id); if (!doc) return;
+    confirmDialog(`Delete "${doc.title}"?${doc.kind === 'file' ? ' The file is removed from this browser.' : ''}`, async () => {
+      if (doc.kind === 'file') { try { await FileDB.del(doc.id); } catch (e) { console.error(e); } }
+      S.docs = S.docs.filter(x => x.id !== doc.id); save('Document deleted'); $('#list').innerHTML = docsList(); }); },
+  editPlan: d => editPlan(d.id),
+  printPlan: () => window.print(),
+  scenario: d => { S.proj.scenario = d.k; S.proj.months = [...SCENARIOS[d.k].months]; S.proj.shoots = Math.max(...SCENARIOS[d.k].months); save(SCENARIOS[d.k].label + ' scenario applied'); render(); },
+  addExpense: () => { S.proj.expenses.push({id:uid(), name:'New expense', amt:0}); save('Expense added'); render(); },
+  delExpense: d => { const e = S.proj.expenses.find(x => x.id === d.id); if (e) confirmDialog(`Remove expense "${e.name}"?`, () => { S.proj.expenses = S.proj.expenses.filter(x => x.id !== d.id); save('Expense removed'); render(); }, 'Remove'); },
+  newSop: () => editSop(null),
+  editSop: (d, el, e) => { e.stopPropagation(); editSop(d.id); },
+  delSop: (d, el, e) => { e.stopPropagation(); const s = S.sops.find(x => x.id === d.id); if (s) confirmDialog(`Delete SOP "${s.title}"?`, () => { S.sops = S.sops.filter(x => x.id !== s.id); save('SOP deleted'); render(); }); },
+  newBooking: () => editBooking(null),
+  newBookingOn: d => editBooking(null, {date: d.date}),
+  editBooking: d => editBooking(d.id),
+  schedNav: d => { UI.sched.cursor = +d.d ? addDays(UI.sched.cursor, +d.d) : todayStr(); render(); },
+  editNumbers: d => editNumbers(d.k),
+  investSettings: () => investSettings(),
+  logCycle: d => logCycle(d.id),
+  delCycle: d => { const x = S.invest.log.find(z => z.id === d.id); if (x) confirmDialog(`Delete the logged cycle for ${fmtDate(x.checkDate)}? Balances will drop by these amounts.`, () => { S.invest.log = S.invest.log.filter(z => z !== x); save('Cycle deleted'); render(); }); },
+  cycleNav: d => { UI.invest.check = +d.d ? addDays(UI.invest.check, +d.d) : nextCheckDate(); $('#cycleBox').innerHTML = cycleBox(); },
+  delNumbers: d => confirmDialog(`Delete logged numbers for ${monthLabel(d.k)}?`, () => { delete S.numbers[d.k]; save('Month deleted'); render(); }),
+};
+const FILTERS = {
+  docsFilter: (el) => { UI.docs[el.dataset.k] = el.value; $('#list').innerHTML = docsList(); },
+  socialFilter: (el) => { UI.social[el.dataset.k] = el.value; $('#list').innerHTML = socialBody(); },
+  outreachFilter: (el) => { UI.outreach[el.dataset.k] = el.value; $('#list').innerHTML = outreachList(); },
+  emailFilter: (el) => { UI.email[el.dataset.k] = el.value; $('#list').innerHTML = emailList(); },
+  sopsFilter: (el) => { UI.sops[el.dataset.k] = el.value; $('#list').innerHTML = sopsList(); },
+  tasksFilter: (el) => { UI.tasks[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; $('#list').innerHTML = tasksList(); },
+  toggleTask: (el) => { const t = S.tasks.find(x => x.id === el.dataset.id); if (!t) return; t.status = el.checked ? 'Done' : 'To Do'; t.completed = el.checked ? todayStr() : ''; save(el.checked ? 'Task completed' : 'Task reopened'); render(); },
+  toggleTpl: (el) => { const t = S.templates.find(x => x.id === el.dataset.id); if (t) { t.active = el.checked; save(`Template ${t.active ? 'activated' : 'paused'}`); } },
+  postStatus: (el) => { const p = S.posts.find(x => x.id === el.dataset.id); if (p) { p.status = el.value; save('Status updated'); } },
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  if (e.target.closest('#modalForm') && el.tagName === 'INPUT') return;
+  const fn = ACTIONS[el.dataset.act]; if (!fn) return;
+  e.preventDefault(); fn(el.dataset, el, e);
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.input && FILTERS[el.dataset.input]) FILTERS[el.dataset.input](el);
+  // Projections: live recalc on every keystroke, quiet save
+  if (el.dataset.proj) { const k = el.dataset.proj; if (k === 'start') { if (/^\d{4}-\d{2}$/.test(el.value)) S.proj.start = el.value; else return; } else S.proj[k] = Math.max(0, num(el.value)); updateProjOutputs(); saveProjQuiet(); }
+  if (el.dataset.exp) { const x = S.proj.expenses.find(z => z.id === el.dataset.exp); if (x) { x[el.dataset.k] = el.dataset.k === 'amt' ? Math.max(0, num(el.value)) : el.value; updateProjOutputs(); saveProjQuiet(); } }
+  if (el.dataset.invRev) { UI.invest.rev[el.dataset.invRev] = el.value === '' ? 0 : num(el.value); const pos = el.selectionStart; $('#cycleBox').innerHTML = cycleBox(); const n = $(`[data-inv-rev="${el.dataset.invRev}"]`); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } return; }
+  if (el.dataset.month != null) { S.proj.months[+el.dataset.month] = Math.max(0, num(el.value)); updateProjOutputs(); saveProjQuiet(); }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.change && FILTERS[el.dataset.change]) FILTERS[el.dataset.change](el);
+  if (el.dataset.proj || el.dataset.exp || el.dataset.month != null) { if (el.dataset.month != null || el.dataset.proj === 'shoots') S.proj.scenario = 'custom'; save('Projections saved'); if (el.dataset.proj === 'start') render(); else $$('.seg button[data-act=scenario]').forEach(b => b.classList.toggle('on', b.dataset.k === S.proj.scenario)); }
+});
+// Month-row inputs are re-rendered on every keystroke, so keep focus on the input being typed in.
+const _upd = updateProjOutputs;
+updateProjOutputs = function () {
+  const a = document.activeElement, m = a && a.dataset ? a.dataset.month : null, pos = a && a.selectionStart;
+  _upd();
+  if (m != null) { const n = $(`input[data-month="${m}"]`); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }
+};
+$('#importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ''; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#confirm').classList.contains('open')) $('#confirmNo').click(); else if ($('#modal').classList.contains('open')) closeModal(); } });
+$('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
+
+/* =========================================================
+   21. BOOT
+   ========================================================= */
+load();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // ask browser not to evict data
+UI.route = ROUTES.some(r => r[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+updateBackupNote();
+render();
+
+// Register service worker for PWA / offline
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
