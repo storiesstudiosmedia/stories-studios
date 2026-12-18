@@ -2,7 +2,7 @@
   "name": "Stories Studios Command Center",
   "short_name": "Stories Studios",
   "description": "Business command center for Stories Studios — social planning, outreach, schedule, finances and more.",
-  "start_url": "/",
+ "start_url": "./",
   "display": "standalone",
   "background_color": "#14161b",
   "theme_color": "#14161b",
