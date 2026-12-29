@@ -730,11 +730,14 @@ function cloudApply(row,src){ if(!row||!row.data||!Object.keys(row.data).length)
  /* Prefer cloud when this device has no leads: an empty local copy must
     never block or overwrite the real cloud CRM. */
  const preferCloud=localEmpty&&cloudHasProspects;
- if(ts&&cloudSeenAt&&ts<=cloudSeenAt&&!preferCloud)return false; /* already seen / own echo */
+ const cloudTaskIds=(Array.isArray(row.data.tasks)?row.data.tasks:[]).map(x=>x&&x.id).filter(Boolean);
+ const localTaskIds=new Set((Array.isArray(S.tasks)?S.tasks:[]).map(x=>x&&x.id).filter(Boolean));
+ const missingCloudTasks=cloudTaskIds.filter(id=>!localTaskIds.has(id)).length;
+ if(ts&&cloudSeenAt&&ts<=cloudSeenAt&&!preferCloud&&!missingCloudTasks)return false; /* already seen / own echo */
  if(cloudLocalDirtyAt&&ts&&cloudLocalDirtyAt>ts&&!preferCloud){
   /* This device changed after the cloud copy: keep local work, but rescue
      any cloud-only leads/lists/sequences before re-syncing. */
-  const rescued=mergeProspectsInto(S,row.data.prospects)+mergeByIdInto(S,'leadLists',row.data.leadLists)+mergeByIdInto(S,'sequences',row.data.sequences);
+  const rescued=mergeProspectsInto(S,row.data.prospects)+mergeByIdInto(S,'leadLists',row.data.leadLists)+mergeByIdInto(S,'sequences',row.data.sequences)+mergeByIdInto(S,'tasks',row.data.tasks)+mergeByIdInto(S,'bookings',row.data.bookings);
   if(rescued){ S.prospects.forEach(normalizeLead); persist(); render(); }
   cloudMarkSeen(ts);
   cloudNote('Cloud has older data than this device; keeping this device'+(rescued?(' and merged '+rescued+' cloud lead item(s)'):'')+', re-syncing');
