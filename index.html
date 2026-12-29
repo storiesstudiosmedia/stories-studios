@@ -284,7 +284,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
         <button class="btn btn-sm" data-act="importPick">Import Data</button>
       </div>
       <input type="file" id="importFile" accept=".json,application/json" class="hidden">
-      <div class="backup-note" id="backupNote"></div>
+      <div class="backup-note" id="backupNote"></div><div class="backup-note" id="cloudNote">Cloud sync: checking…</div><button class="btn btn-sm" id="cloudBtn" style="margin-top:6px">Sign in to cloud sync</button>
     </div>
   </aside>
   <div class="scrim" data-act="closeNav"></div>
@@ -322,6 +322,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 
 <div class="toasts" id="toasts"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
 /* =========================================================
@@ -586,7 +587,34 @@ function persist() {
   catch (e) { toast('Save failed: browser storage is full or blocked. Export a backup now.', 'error'); return false; }
 }
 /* save(msg): persist + toast. Every user-facing change goes through here. */
-function save(msg) { if (persist() && msg) toast(msg); updateBackupNote(); }
+function save(msg) { if (persist() && msg) toast(msg); updateBackupNote(); if(typeof cloudQueue==='function') cloudQueue(); }
+
+/* Cloud sync (Supabase, private, authenticated only) */
+const SB_URL='https://mpwcyxabamzdxwglxtij.supabase.co';
+const SB_KEY='sb_publishable_Q-WsuPJc7AuT94zUH5Odug_CBaM2DHy';
+let sb=null, cloudTimer=null, cloudReady=false;
+function cloudNote(t){const e=document.getElementById('cloudNote'); if(e)e.textContent=t;}
+async function cloudPush(){ if(!sb||!cloudReady)return; const {data:{session}}=await sb.auth.getSession(); if(!session)return;
+ const {error}=await sb.from('app_state').upsert({id:'main',data:S,updated_at:new Date().toISOString()});
+ cloudNote(error?('Cloud sync error: '+error.message):('Cloud synced '+new Date().toLocaleTimeString())); }
+function cloudQueue(){ clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudPush,800); }
+async function cloudPull(){ const {data,error}=await sb.from('app_state').select('data,updated_at').eq('id','main').maybeSingle();
+ if(error){cloudNote('Cloud sync error: '+error.message);return;}
+ if(data&&data.data&&Object.keys(data.data).length){ S=normalize(data.data); persist(); render(); cloudNote('Cloud loaded '+new Date(data.updated_at).toLocaleString()); }
+ else { await cloudPush(); } }
+async function initCloud(){ try{ sb=window.supabase.createClient(SB_URL,SB_KEY); }catch(e){cloudNote('Cloud unavailable');return;}
+ const btn=document.getElementById('cloudBtn');
+ const {data:{session}}=await sb.auth.getSession();
+ if(session){ cloudReady=true; btn.textContent='Cloud sync on ('+session.user.email+')'; await cloudPull(); }
+ else { cloudNote('Cloud sync: sign in once'); }
+ btn.onclick=async()=>{ const {data:{session}}=await sb.auth.getSession();
+   if(session){ cloudReady=true; await cloudPull(); await cloudPush(); return; }
+   const email=prompt('Email for cloud sync sign-in link:','storiesstudiosagency@gmail.com'); if(!email)return;
+   const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.href.split('#')[0]}});
+   cloudNote(error?('Sign-in error: '+error.message):'Check your email and tap the sign-in link'); };
+ sb.auth.onAuthStateChange(async(_e,session)=>{ if(session&&!cloudReady){cloudReady=true; btn.textContent='Cloud sync on ('+session.user.email+')'; await cloudPull();} });
+}
+
 
 /* One-time data upgrades. Each runs once per browser, then is recorded in meta.migrations. */
 function runMigrations(d) {
@@ -2342,6 +2370,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 UI.route = ROUTES.some(r => r[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
 updateBackupNote();
 render();
+initCloud();
 
 // Register service worker for PWA / offline
 if ('serviceWorker' in navigator) {
