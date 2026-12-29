@@ -226,6 +226,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .pos{color:var(--green);font-weight:650}
 .neg{color:var(--red);font-weight:650}
 
+.cat-row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f1f3;padding:8px 2px;font:inherit;cursor:pointer;color:inherit}
+.cat-row:last-child{border-bottom:0}.cat-row:hover{background:#fcfaf5}
+.pipe{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px;-webkit-overflow-scrolling:touch}
+.pipe-col{min-width:225px;max-width:225px;flex:0 0 auto;background:#f7f7f8;border:1px solid var(--line);border-radius:10px;padding:10px}
+.pipe-col.hot-col{background:var(--amber-l);border-color:#ecd9ac}
+.pipe-card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;font-size:12.5px}
+.pipe-card select{padding:4px 6px;font-size:12px;margin-top:6px}
+.temp-Cold{background:var(--blue-l);color:var(--blue)}.temp-Warm{background:var(--amber-l);color:var(--amber)}.temp-Hot{background:var(--red-l);color:var(--red)}
+.email-visual{max-width:100%;border-radius:10px;margin:10px 0;display:block}
+
 /* =========================================================
    6. RESPONSIVE
    ========================================================= */
@@ -347,9 +357,51 @@ const INDUSTRIES = [
   {name:'Yacht Brokers', obj:'Generate qualified buyers'},
   {name:'Architects', obj:'Showcase portfolios and attract projects'},
   {name:'Insurance Agents', obj:'Educate and generate policy inquiries'},
+  {name:'Musicians / Artists', obj:'Build a following and book gigs'},
 ];
 const INDUSTRY_NAMES = INDUSTRIES.map(i => i.name);
 const PROSPECT_STATUS = ['New','In Sequence','Replied','Meeting Set','Client','Not Interested'];
+/* CRM Leads taxonomy (Steven, Dec 29 2026): DBPR subcategories, Florida Bar
+   and Florida Board of Medicine separated, plus other served industries. */
+const LEAD_TAXONOMY = [
+  {group:'DBPR', subs:['Real Estate Brokers','Real Estate Agents','Contractors','Cosmetology / Salons','Restaurants','Hotels / Lodging','Veterinarians','Yacht Brokers','Architects']},
+  {group:'Florida Bar', subs:['Attorneys']},
+  {group:'Florida Board of Medicine', subs:['Doctors / Practices']},
+  {group:'Other Served', subs:['Financial','Insurance','Musicians / Artists']},
+];
+const LEAD_GROUPS = LEAD_TAXONOMY.map(t => t.group);
+const LEAD_SUBS = LEAD_TAXONOMY.flatMap(t => t.subs);
+const LEAD_TEMPS = ['Cold','Warm','Hot'];
+const LEAD_STAGES = ['New','In Sequence','Contacted','Responded','Call Booked','Proposal','Client','Not Interested'];
+const INDUSTRY_TO_LEAD = {'Real Estate':['DBPR','Real Estate Agents'],'Attorneys (Florida Bar)':['Florida Bar','Attorneys'],'Medical (Board of Medicine)':['Florida Board of Medicine','Doctors / Practices'],'Contractors':['DBPR','Contractors'],'Restaurants':['DBPR','Restaurants'],'Salons':['DBPR','Cosmetology / Salons'],'Financial Professionals':['Other Served','Financial'],'Yacht Brokers':['DBPR','Yacht Brokers'],'Architects':['DBPR','Architects'],'Insurance Agents':['Other Served','Insurance'],'Musicians / Artists':['Other Served','Musicians / Artists']};
+const SUB_TO_INDUSTRY = {'Real Estate Brokers':'Real Estate','Real Estate Agents':'Real Estate','Contractors':'Contractors','Cosmetology / Salons':'Salons','Restaurants':'Restaurants','Hotels / Lodging':'Restaurants','Veterinarians':'Medical (Board of Medicine)','Yacht Brokers':'Yacht Brokers','Architects':'Architects','Attorneys':'Attorneys (Florida Bar)','Doctors / Practices':'Medical (Board of Medicine)','Financial':'Financial Professionals','Insurance':'Insurance Agents','Musicians / Artists':'Musicians / Artists'};
+const leadGroupOfSub = sub => { const t = LEAD_TAXONOMY.find(x => x.subs.includes(sub)); return t ? t.group : ''; };
+const stageFromStatus = st => ({'New':'New','In Sequence':'In Sequence','Replied':'Responded','Meeting Set':'Call Booked','Client':'Client','Not Interested':'Not Interested'})[st] || 'New';
+const statusFromStage = st => ({'New':'New','In Sequence':'In Sequence','Contacted':'In Sequence','Responded':'Replied','Call Booked':'Meeting Set','Proposal':'Meeting Set','Client':'Client','Not Interested':'Not Interested'})[st] || 'New';
+function normalizeLead(p) {
+  if (!Array.isArray(p.history)) p.history = [];
+  if (!p.seq || typeof p.seq !== 'object') p.seq = {enrolled:false, step:0, nextDue:'', lastSent:''};
+  if (p.seq.sequenceId == null) p.seq.sequenceId = '';
+  if (p.seq.paused == null) p.seq.paused = false;
+  p.touch = Math.max(0, Math.min(SEQUENCE_LENGTH, num(p.touch)));
+  const mapped = INDUSTRY_TO_LEAD[p.industry] || ['Other Served','Financial'];
+  if (!LEAD_SUBS.includes(p.subcategory)) p.subcategory = mapped[1];
+  p.categoryGroup = leadGroupOfSub(p.subcategory) || p.categoryGroup || mapped[0];
+  if (!p.industry) p.industry = SUB_TO_INDUSTRY[p.subcategory] || 'Real Estate';
+  if (!LEAD_TEMPS.includes(p.temperature)) p.temperature = ['Replied','Meeting Set','Client'].includes(p.status) ? 'Warm' : 'Cold';
+  if (!LEAD_STAGES.includes(p.stage)) p.stage = stageFromStatus(p.status);
+  if (!Array.isArray(p.listIds)) p.listIds = [];
+  if (Array.isArray(p.tags)) p.tags = p.tags.join(', ');
+  if (p.tags == null) p.tags = '';
+  if (!p.nextFollowUp) p.nextFollowUp = p.nextDue || '';
+  if (!p.source) p.source = '';
+  return p;
+}
+function setLeadStage(p, stage) {
+  p.stage = stage; p.status = statusFromStage(stage);
+  if (stage === 'Responded' && p.temperature === 'Cold') p.temperature = 'Warm';
+  if (['Responded','Call Booked','Proposal','Client','Not Interested'].includes(stage) && p.seq) p.seq.paused = true;
+}
 const TOUCH_TYPES = ['Letter','Social','Call/Text','Email','Pop-by'];
 // Suggested type for touch 1..8. Only a default; you pick the real type when logging.
 const CADENCE = ['Letter','Social','Call/Text','Email','Pop-by','Letter','Call/Text','Email'];
@@ -505,8 +557,46 @@ const EMAIL_INDUSTRY_DEFAULT = {
   'Financial Professionals': {label:'financial professionals', audience:'prospective clients', outcome:'more qualified inquiries', idea:'a plain-English explainer on the one question clients always ask you'},
   'Yacht Brokers': {label:'yacht brokers', audience:'buyers', outcome:'more qualified buyer inquiries', idea:'a cinematic walkthrough with drone shots on the water'},
   'Architects': {label:'architects', audience:'clients', outcome:'more project inquiries', idea:'a project story: the brief, the design, and the finished space'},
+  'Musicians / Artists': {label:'musicians and artists', audience:'fans and venues', outcome:'more bookings and followers', idea:'a live performance clip filmed like a music video'},
   'Insurance Agents': {label:'insurance agents', audience:'families and business owners', outcome:'more policy inquiries', idea:'a 60-second video on what most people get wrong about their coverage'},
 };
+
+/* CRM sequences. Cold Email 8x8 steps live in S.email.templates (existing
+   editor); extra sequences (warm nurture etc.) live in S.sequences. */
+function defaultSequences() {
+  return [{id:'seq-warm-nurture', name:'Warm Nurture', temperature:'Warm', categoryGroup:'', subcategory:'', cadenceDays:4, steps:[
+    {subject:'Good talking with you, {{first_name}}', body:`Hi {{first_name}},
+
+Good connecting with you. As promised, here's the quick idea for {{business}}: {{content_idea}}.
+
+Every Stories Studios client also gets a free marketing strategy for their industry, so the content has a plan behind it, not just posts.
+
+Want me to sketch what that looks like for you this week?
+
+{{signature}}`, imageUrl:'', ctaUrl:'', ctaLabel:'', contentUrl:'', contentLabel:''},
+    {subject:'A free strategy for {{business}}', body:`Hi {{first_name}},
+
+I put together free marketing strategies for {{industry_label}} here in Pasco County: which platforms matter for reaching {{audience}}, a posting rhythm you can keep, and video topics written for your industry.
+
+Reply "strategy" and I'll build yours, no cost and no obligation.
+
+{{signature}}`, imageUrl:'', ctaUrl:'', ctaLabel:'', contentUrl:'', contentLabel:''},
+    {subject:'One shoot, weeks of content', body:`Hi {{first_name}},
+
+One session at the studio, several outfits and settings, messages written for your {{audience}}. We edit it into short videos with captions and graphics, so you have weeks of content ready to schedule.
+
+Office hours are Monday, Wednesday and Friday, 11 AM to 4 PM if you want to stop by and see the studio: {{address}}
+
+{{signature}}`, imageUrl:'', ctaUrl:'', ctaLabel:'', contentUrl:'', contentLabel:''},
+    {subject:'Should I keep your file open, {{first_name}}?', body:`Hi {{first_name}},
+
+Just checking in one last time. If content is on your list this year, I'm at {{phone}} or {{website}}, and the free strategy offer stands.
+
+Either way, wishing {{business}} a strong year.
+
+{{signature}}`, imageUrl:'', ctaUrl:'', ctaLabel:'', contentUrl:'', contentLabel:''},
+  ]}];
+}
 
 /* =========================================================
    2. UTILITIES
@@ -551,7 +641,7 @@ function downloadBlob(blob, name) {
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); }
   catch { const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
-  toast('Caption copied to clipboard');
+  toast('Copied to clipboard');
 }
 /* Lightweight text formatting: "## Heading", "- bullet", "1. step", blank line = paragraph */
 function renderRich(text) {
@@ -696,6 +786,17 @@ function runMigrations(d) {
     (Array.isArray(d.docs) ? d.docs : []).forEach(strip);
     done.push('2026-12-payroll-hold-doc'); changed = true;
   }
+  /* CRM seed (Steven, Dec 29 2026): first list Pasco Realtors + its HDR
+     sequence. Only if absent; no fake leads are created. */
+  if (!done.includes('2026-12-crm-pasco-realtors')) {
+    if (!Array.isArray(d.leadLists)) d.leadLists = [];
+    if (!d.leadLists.some(l => l.name === 'Pasco Realtors'))
+      d.leadLists.push({id:'list-pasco-realtors', name:'Pasco Realtors', categoryGroup:'DBPR', subcategory:'Real Estate Agents', temperature:'Cold', desc:'Pasco County real estate agents and brokers for HDR photography and real estate media. Import or add leads, then enroll in the Pasco Realtors sequence.', created: now});
+    if (!Array.isArray(d.sequences)) d.sequences = [];
+    if (!d.sequences.some(x => x.id === 'seq-pasco-realtors')) d.sequences.push(pascoRealtorsSequence());
+    if (!d.sequences.some(x => x.id === 'seq-warm-nurture')) d.sequences.push(...defaultSequences());
+    done.push('2026-12-crm-pasco-realtors'); changed = true;
+  }
   return changed;
 }
 
@@ -703,7 +804,8 @@ function runMigrations(d) {
 function normalize(d) {
   const base = seed(true);
   for (const k of Object.keys(base)) if (d[k] === undefined) d[k] = base[k];
-  ['posts','prospects','sops','bookings','tasks','docs','templates'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  ['posts','prospects','sops','bookings','tasks','docs','templates','leadLists'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  if (!Array.isArray(d.sequences)) d.sequences = base.sequences;
   d.proj = Object.assign({}, base.proj, d.proj || {});
   if (!Array.isArray(d.proj.months) || d.proj.months.length !== 12) d.proj.months = [...SCENARIOS.target.months];
   if (!Array.isArray(d.proj.expenses)) d.proj.expenses = base.proj.expenses;
@@ -712,13 +814,15 @@ function normalize(d) {
   d.invest = Object.assign({}, base.invest, d.invest || {});
   d.email = Object.assign({}, base.email, d.email || {});
   d.email.settings = Object.assign({}, base.email.settings, d.email.settings || {});
-  if (!Array.isArray(d.email.templates) || d.email.templates.length !== 8) d.email.templates = base.email.templates;
+  if (!Array.isArray(d.email.templates) || !d.email.templates.length) d.email.templates = base.email.templates;
+  d.email.templates.forEach(t => { ['imageUrl','ctaUrl','ctaLabel','contentUrl','contentLabel'].forEach(k => { if (t[k] == null) t[k] = ''; }); });
+  d.sequences.forEach(sq => { if (!Array.isArray(sq.steps)) sq.steps = []; sq.steps.forEach(t => { ['imageUrl','ctaUrl','ctaLabel','contentUrl','contentLabel'].forEach(k => { if (t[k] == null) t[k] = ''; }); }); });
   d.email.industries = Object.assign({}, base.email.industries, d.email.industries || {});
   if (!Array.isArray(d.invest.log)) d.invest.log = [];
   d.proj.expenses.forEach(e => { if (!e.freq) e.freq = 'monthly'; });
   if (runMigrations(d)) { window._migrationChanged = true; try { cloudMarkDirty(); } catch(e) { try{localStorage.setItem('ssc_cloud_local_dirty_at', new Date().toISOString());}catch(_){} } }
   if (!Array.isArray(d.meta.dismissedTpl)) d.meta.dismissedTpl = [];
-  d.prospects.forEach(p => { if (!Array.isArray(p.history)) p.history = []; if (!p.seq || typeof p.seq !== 'object') p.seq = {enrolled:false, step:0, nextDue:'', lastSent:''}; p.touch = Math.max(0, Math.min(SEQUENCE_LENGTH, num(p.touch))); });
+  d.prospects.forEach(normalizeLead);
   return d;
 }
 
@@ -762,7 +866,7 @@ function seed(skeletonOnly) {
       months: [...SCENARIOS.target.months],
       expenses: [{id:uid(),name:'Rent',amt:1000},{id:uid(),name:'Electricity',amt:170},{id:uid(),name:'Insurance',amt:30},{id:uid(),name:'CapCut',amt:20},{id:uid(),name:'Lightroom',amt:17},{id:uid(),name:'Internet',amt:60}],
     },
-    docs: [], posts: [], prospects: [], sops: [], bookings: [], tasks: [], templates: [], numbers: {},
+    docs: [], posts: [], prospects: [], sops: [], bookings: [], tasks: [], templates: [], numbers: {}, leadLists: [], sequences: defaultSequences(),
     invest: {
       payAnchor: '2026-12-18', netPay: 346.31, payTaxes: 69.76,
       taxPct: 25, emergencyPct: 30, goalPct: 0, investPct: 40, emergencyMonths: 3,
@@ -975,6 +1079,7 @@ const UI = {
   tasks: {q:'', priority:'', showDone:false},
   sched: {cursor: todayStr()},
   email: {tab:'due', industry:'', q:''},
+  leads: {tab:'overview', q:'', group:'', sub:'', temp:'', stage:'', listId:''},
   invest: {check: null, rev: {}},
 };
 
@@ -1054,6 +1159,7 @@ const ICONS = {
   invest:'<path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
   documents:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
   social:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+  leads:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.5a3.5 3.5 0 010 6M18.5 15.3c1.7.7 2.7 2.2 3 4.7"/>',
   outreach:'<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
   email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   sops:'<path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12l2 2 4-4"/>',
@@ -1068,6 +1174,7 @@ const ROUTES = [
   ['invest','Pay & Invest',() => viewInvest()],
   ['documents','Documents',() => viewDocuments()],
   ['social','Social Planner',() => viewSocial()],
+  ['leads','Leads (CRM)',() => viewLeads()],
   ['outreach','Outreach Tracker',() => viewOutreach()],
   ['email','Email 8×8',() => viewEmail()],
   ['sops','SOP Library',() => viewSops()],
@@ -1174,9 +1281,12 @@ function viewDashboard() {
     <div class="card stat"><div class="label">Open tasks</div><div class="value">${S.tasks.filter(t => t.status !== 'Done').length}</div><div class="hint">${S.tasks.filter(t => t.status !== 'Done' && t.priority === 'High').length} high priority</div></div>
   </div>
 
+  <div class="card mt" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+    <div><b>Leads (CRM)</b> <span class="muted small">${S.prospects.length} leads · ${S.prospects.filter(p => p.stage === 'Responded').length} responded · ${emailsDue().length} sequence emails due today · ${S.leadLists.length} lists</span></div>
+    <a class="btn btn-sm" href="#leads">Open Leads</a></div>
   <div class="grid g2 mt">
     <div class="card">
-      <div class="card-head"><h3>${prod ? 'Today’s production blocks' : 'Today’s bookings'}</h3><a href="#schedule" class="small">Week view</a></div>
+      <div class="card-head"><h3>${prod ? 'Today’s production blocks'  : 'Today’s bookings'}</h3><a href="#schedule" class="small">Week view</a></div>
       ${prod ? PROD_BLOCKS.map(b => `<div class="list-item"><span class="badge b-gold nowrap">${esc(b[0])}</span><div class="grow small">${esc(b[1])}</div></div>`).join('')
         : todayBookings.length ? todayBookings.map(bookingRow).join('') : '<div class="empty">No bookings today. <a href="#" data-act="newBooking">Add one</a></div>'}
     </div>
@@ -1548,6 +1658,384 @@ function editTpl(id) {
 }
 
 /* =========================================================
+   13b. MODULE: LEADS (CRM)
+   Leads = prospects with category group/subcategory, temperature,
+   pipeline stage, lists, and email sequences. Same records as the
+   Outreach Tracker, so nothing is duplicated. Sending is one-to-one
+   from Steven's mail app (Open in Mail / Copy) with tracking here;
+   no bulk-send provider is connected.
+   ========================================================= */
+function pascoRealtorsSequence() {
+  const step = (subject, body, extra) => Object.assign({subject, body, imageUrl:'', ctaUrl:'https://storiesstudiosmedia.com', ctaLabel:'See Stories Studios', contentUrl:'', contentLabel:''}, extra || {});
+  return {id:'seq-pasco-realtors', name:'Pasco Realtors: HDR + Real Estate Media', temperature:'Cold', categoryGroup:'DBPR', subcategory:'Real Estate Agents', cadenceDays:7, steps:[
+    step('{{first_name}}, a first impression idea for your next listing',
+`Hi {{first_name}},
+
+I'm Steven Rivera, creative director at Stories Studios on US 19 in New Port Richey. We help Pasco County realtors with HDR photography, drone, 2D floor plans, and video for their listings.
+
+Here is what is different: we do not just hand you photos and videos. You also get a marketing strategy for real estate, so you know exactly what to do with the content to get more eyes on the home.
+
+{{video_line}}Would it help if I sent you our free guide, The First Three Photos? It covers the three photos buyers judge first when they scroll. Reply LISTING and I will send it over.
+
+{{signature}}`, {contentLabel:'The First Three Photos (free guide)'}),
+    step('The three photos buyers judge first',
+`Hi {{first_name}},
+
+When buyers scroll listings, they decide in seconds. Most of that decision comes from the first three photos: the front of the home, the main living space, and the kitchen.
+
+If those three feel bright, open, and honest, buyers keep scrolling through the rest. If they feel dark or cramped, a good home gets skipped.
+
+That is why we shoot HDR, so windows and rooms both look the way they feel in person. Want the free guide? Reply LISTING and I will send The First Three Photos.
+
+{{signature}}`, {contentLabel:'The First Three Photos (free guide)'}),
+    step('One listing shoot, more than photos',
+`Hi {{first_name}},
+
+One shoot with Stories Studios can give you HDR photos, drone shots that show the lot and the neighborhood, a 2D floor plan so buyers understand the layout, and short video you can post.
+
+Then the strategy part: what to post first, what to save for a price improvement or an open house, and how to keep the listing in front of people without repeating yourself.
+
+If you have a listing coming up in Pasco County, I would be glad to walk through what that could look like for {{business}}.
+
+{{signature}}`),
+    step('What buyers check before they book a showing',
+`Hi {{first_name}},
+
+Before buyers book a showing, they study the listing online. They look at the photos, the floor plan, the street, and how the home sits on the lot.
+
+Drone and a clear floor plan answer questions photos alone cannot. That confidence is what turns a scroll into a showing, and a showing into an offer conversation.
+
+You can see our work here: {{website}}
+
+{{signature}}`),
+    step('A simple posting plan for every listing',
+`Hi {{first_name}},
+
+Great media only works if it gets seen. For every real estate client, we map out a simple plan: the launch post, the detail shots that tell the story of the home, the neighborhood angle, and the open house push.
+
+That way you are not guessing what to do with the photos and video. You know exactly what to post and when.
+
+Reply LISTING if you want the free First Three Photos guide, or reply and tell me about your next listing and I will sketch the plan for it.
+
+{{signature}}`, {contentLabel:'The First Three Photos (free guide)'}),
+    step('Come see the studio in New Port Richey',
+`Hi {{first_name}},
+
+Stories Studios is at {{address}}, at the entrance to downtown New Port Richey. Office hours are Monday, Wednesday and Friday, 11 AM to 4 PM.
+
+If you are nearby, stop in. I will show you the studio, the sets, and examples of listing media we have made for other Pasco County professionals. Ten minutes is enough to see if we are a fit for your next listing.
+
+{{signature}}`),
+    step('For the listing that is sitting',
+`Hi {{first_name}},
+
+When a listing sits, the first move is often a price conversation. Sometimes the home is fine and the first impression is the problem: dark rooms, no floor plan, nothing that shows the lot or the street.
+
+Fresh HDR photos, drone, and a floor plan can give that listing a second first impression, with a posting plan to relaunch it properly.
+
+If you have one sitting now, reply LISTING and I will send the free guide, or tell me about the home and we will talk through it honestly.
+
+{{signature}}`, {contentLabel:'The First Three Photos (free guide)'}),
+    step('Should I close your file, {{first_name}}?',
+`Hi {{first_name}},
+
+I have reached out a few times about HDR photography, drone, floor plans, and video for your listings, and I have not heard back, which usually means the timing is not right.
+
+This is my last email. If a listing comes up where you want strong media and a clear plan for using it, I am at {{phone}} or {{website}}. Reply LISTING anytime for the free First Three Photos guide.
+
+Wishing you and {{business}} a strong year of closings.
+
+{{signature}}`, {contentLabel:'The First Three Photos (free guide)'}),
+  ]};
+}
+function getSequence(id) {
+  if (!id || id === 'seq-cold-8x8') return {id:'seq-cold-8x8', name:'Cold Email 8×8', temperature:'Cold', categoryGroup:'', subcategory:'', cadenceDays:num(S.email.settings.cadenceDays) || 7, steps:S.email.templates};
+  return S.sequences.find(x => x.id === id) || getSequence('seq-cold-8x8');
+}
+function allSequences() { return [getSequence('seq-cold-8x8'), ...S.sequences]; }
+function leadSeq(p) { return getSequence(p.seq && p.seq.sequenceId); }
+const tempBadge = t => `<span class="badge temp-${esc(t)}">${esc(t)}</span>`;
+const leadName = p => titleCase(p.business || p.contact || 'Lead');
+function leadsFiltered() {
+  const f = UI.leads, q = f.q.toLowerCase();
+  return S.prospects.filter(p =>
+    (!f.group || p.categoryGroup === f.group) && (!f.sub || p.subcategory === f.sub) &&
+    (!f.temp || p.temperature === f.temp) && (!f.stage || p.stage === f.stage) &&
+    (!f.listId || (p.listIds || []).includes(f.listId)) &&
+    (!q || [p.business, p.contact, p.email, p.phone, p.subcategory, p.tags, p.notes, p.source].join(' ').toLowerCase().includes(q)));
+}
+function viewLeads() {
+  const f = UI.leads, due = emailsDue(), responded = S.prospects.filter(p => p.stage === 'Responded').length;
+  const tabs = [['overview','Overview'],['all','All Leads'],['lists','Lists'],['pipeline','Pipeline'],['sequences','Sequences'],['due',`Due Queue (${due.length})`]];
+  let body = '';
+  if (f.tab === 'overview') body = leadsOverview();
+  else if (f.tab === 'lists') body = f.listId ? leadListDetail(f.listId) : leadListsView();
+  else if (f.tab === 'pipeline') body = leadsPipeline();
+  else if (f.tab === 'sequences') body = sequencesView();
+  else if (f.tab === 'due') body = leadDueQueue();
+  else body = leadsAllView();
+  return `
+  <div class="page-head">
+    <div><h1>Leads (CRM)</h1><p class="muted">Outreach prospects by industry, with lists, email sequences, and a pipeline. Send from your mail app for now; tracking stays here.</p></div>
+    <div class="toolbar"><button class="btn" data-act="importCsv">Import CSV</button><button class="btn" data-act="leadExport">Export CSV</button><button class="btn" data-act="newLeadList">+ List</button><button class="btn btn-gold" data-act="newLead">+ Lead</button></div>
+  </div>
+  <div class="grid g4">
+    <div class="card stat"><div class="label">Total leads</div><div class="value">${S.prospects.length}</div><div class="hint">${S.prospects.filter(p => p.temperature === 'Cold').length} cold · ${S.prospects.filter(p => p.temperature === 'Warm').length} warm · ${S.prospects.filter(p => p.temperature === 'Hot').length} hot</div></div>
+    <div class="card stat"><div class="label">Responded</div><div class="value">${responded}</div><div class="hint">Follow up personally, sequences pause</div></div>
+    <div class="card stat"><div class="label">Emails due today</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.seq.nextDue < todayStr()).length} overdue</div></div>
+    <div class="card stat"><div class="label">Lists</div><div class="value">${S.leadLists.length}</div><div class="hint">${S.prospects.filter(p => p.stage === 'Client').length} clients won</div></div>
+  </div>
+  <div class="card mt">
+    <div class="card-head"><div class="seg">${tabs.map(([k, l]) => `<button data-act="leadTab" data-k="${k}" class="${f.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    ${body}
+  </div>`;
+}
+function leadsOverview() {
+  if (!S.prospects.length) return `<div class="empty">No leads yet. <button class="btn btn-sm btn-gold" data-act="newLead">Add a lead</button> <button class="btn btn-sm" data-act="importCsv">Import CSV</button> <button class="btn btn-sm" data-act="newLeadList">Create a list</button><div class="small mt">Categories below are ready, including DBPR, Florida Bar, and Florida Board of Medicine.</div></div>` + leadCategoryCards();
+  return leadCategoryCards() + `
+    <h4>Pipeline</h4><div class="toolbar">${LEAD_STAGES.map(st => `<button class="btn btn-sm ${st === 'Responded' ? 'btn-gold' : ''}" data-act="leadFilterStage" data-k="${esc(st)}">${esc(st)}: ${S.prospects.filter(p => p.stage === st).length}</button>`).join('')}</div>
+    <h4>Temperature</h4><div class="toolbar">${LEAD_TEMPS.map(t => `<button class="btn btn-sm" data-act="leadFilterTemp" data-k="${t}">${t}: ${S.prospects.filter(p => p.temperature === t).length}</button>`).join('')}</div>`;
+}
+function leadCategoryCards() {
+  return `<div class="grid g2">${LEAD_TAXONOMY.map(t => {
+    const inGroup = S.prospects.filter(p => p.categoryGroup === t.group);
+    return `<div class="card" style="box-shadow:none"><div class="card-head"><h3>${esc(t.group)}</h3><span class="badge b-gold">${inGroup.length}</span></div>
+      <div class="small muted">${inGroup.filter(p => p.temperature === 'Cold').length} cold · ${inGroup.filter(p => p.temperature === 'Warm').length} warm · ${inGroup.filter(p => p.temperature === 'Hot').length} hot · ${inGroup.filter(p => p.stage === 'Responded').length} responded</div>
+      ${t.subs.map(sub => { const ps = S.prospects.filter(p => p.subcategory === sub); return `<button class="cat-row" data-act="leadFilterCat" data-group="${esc(t.group)}" data-sub="${esc(sub)}"><span>${esc(sub)}</span><span class="small muted">${ps.length} · ${ps.filter(p => p.temperature === 'Warm' || p.temperature === 'Hot').length} warm+</span></button>`; }).join('')}
+    </div>`;
+  }).join('')}</div>`;
+}
+function leadFiltersHtml() {
+  const f = UI.leads;
+  return `<div class="filters">
+    <input type="search" placeholder="Search name, business, email, phone, tags…" data-input="leadFilter" data-k="q" value="${esc(f.q)}">
+    <select data-change="leadFilter" data-k="group">${options(LEAD_GROUPS, f.group, 'All categories')}</select>
+    <select data-change="leadFilter" data-k="sub">${options(LEAD_SUBS, f.sub, 'All subcategories')}</select>
+    <select data-change="leadFilter" data-k="temp">${options(LEAD_TEMPS, f.temp, 'Cold / Warm / Hot')}</select>
+    <select data-change="leadFilter" data-k="stage">${options(LEAD_STAGES, f.stage, 'All stages')}</select>
+    ${(f.group || f.sub || f.temp || f.stage || f.q) ? '<button class="btn btn-sm" data-act="leadClearFilters">Clear</button>' : ''}
+  </div>`;
+}
+function leadsAllView() { return leadFiltersHtml() + `<div id="list">${leadsList()}</div>`; }
+function leadsList() {
+  const list = sortBy(leadsFiltered(), p => (p.stage === 'Responded' ? '0' : '1') + (p.nextFollowUp || p.nextDue || '9999'));
+  if (!list.length) return `<div class="empty">${S.prospects.length ? 'No leads match these filters.' : 'No leads yet. Add a lead or import a CSV to get started.'}<div class="toolbar mt" style="justify-content:center"><button class="btn btn-sm btn-gold" data-act="newLead">Add lead</button><button class="btn btn-sm" data-act="importCsv">Import CSV</button></div></div>`;
+  return list.slice(0, 300).map(p => `<div class="list-item"><div class="grow">
+      <div class="title">${esc(leadName(p))} ${tempBadge(p.temperature)} ${statusBadge(p.stage === 'Responded' ? 'Replied' : p.status)}<span class="badge">${esc(p.stage)}</span></div>
+      <div class="small muted">${esc(p.contact || '')}${p.contact && (p.email || p.phone) ? ' · ' : ''}${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? ` · <a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}</div>
+      <div class="small muted">${esc(p.categoryGroup)} › ${esc(p.subcategory)}${p.source ? ' · ' + esc(p.source) : ''}${p.tags ? ' · ' + esc(p.tags) : ''}${(p.listIds || []).length ? ' · Lists: ' + p.listIds.map(id => { const l = S.leadLists.find(x => x.id === id); return l ? esc(l.name) : ''; }).filter(Boolean).join(', ') : ''}</div>
+      <div class="small muted">${p.lastTouch ? 'Last touch ' + fmtShort(p.lastTouch) + ' · ' : ''}${p.nextFollowUp ? 'Next follow-up ' + fmtShort(p.nextFollowUp) : ''}${p.seq && p.seq.enrolled ? ` · ✉ ${esc(leadSeq(p).name)} step ${Math.min(p.seq.step + 1, leadSeq(p).steps.length)}/${leadSeq(p).steps.length}${p.seq.paused ? ' (paused)' : ''}` : ''}${p.optOut ? ' · opted out' : ''}</div>
+    </div><div class="row-actions">
+      ${seqActive(p) && p.seq.nextDue && p.seq.nextDue <= todayStr() ? `<button class="btn btn-sm btn-gold" data-act="emailOpen" data-id="${p.id}">Send email</button>` : ''}
+      <button class="btn btn-sm" data-act="enrollLead" data-id="${p.id}">Enroll</button>
+      <button class="btn btn-sm btn-ghost" data-act="editLead" data-id="${p.id}">Edit</button>
+      <button class="btn btn-sm btn-danger" data-act="delProspect" data-id="${p.id}">Delete</button>
+    </div></div>`).join('') + (list.length > 300 ? `<p class="small muted mt">Showing 300 of ${list.length}. Narrow with filters.</p>` : '');
+}
+function editLead(id, preset) {
+  const p = id ? S.prospects.find(x => x.id === id) : null;
+  const listNames = S.leadLists.map(l => l.name);
+  const values = p ? {...p, listNames:(p.listIds || []).map(x => { const l = S.leadLists.find(y => y.id === x); return l ? l.name : ''; }).filter(Boolean)}
+    : Object.assign({status:'New', stage:'New', temperature:'Cold', categoryGroup:'DBPR', subcategory:'Real Estate Agents', industry:'Real Estate', touch:0, nextDue:todayStr(), nextFollowUp:todayStr(), source:'', listNames:[]}, preset || {});
+  const hist = p && p.history.length ? `<div class="full"><h4 style="margin-top:0">Touch history</h4>${p.history.slice(-12).map(h => `<div class="small"><b>${esc(h.type)}</b> · ${fmtDate(h.date)}${h.note ? ' · ' + esc(h.note) : ''}</div>`).join('')}</div>` : '';
+  openForm({title: p ? 'Edit lead' : 'New lead', wide:true, values, extra: hist,
+    fields:[
+      {name:'business', label:'Business name', required:true, full:true},
+      {name:'contact', label:'Contact name'},
+      {name:'email', label:'Email', type:'email'},
+      {name:'phone', label:'Phone', type:'tel'},
+      {name:'categoryGroup', label:'Category', type:'select', options:LEAD_GROUPS, required:true},
+      {name:'subcategory', label:'Subcategory / industry', type:'select', options:LEAD_SUBS, required:true},
+      {name:'temperature', label:'Temperature', type:'select', options:LEAD_TEMPS, required:true},
+      {name:'stage', label:'Pipeline stage', type:'select', options:LEAD_STAGES, required:true},
+      {name:'source', label:'Source', placeholder:'DBPR list, referral, Instagram, walk-in…'},
+      {name:'tags', label:'Tags (comma separated)', placeholder:'Pasco, listing agent, met at open house'},
+      {name:'lastTouch', label:'Last touch', type:'date'},
+      {name:'nextFollowUp', label:'Next follow-up', type:'date'},
+      {name:'address', label:'Address', full:true},
+      {name:'licenseType', label:'License type', placeholder:'e.g. Sales Associate, Broker, CGC, MD'},
+      {name:'videoUrl', label:'Personal video link', type:'url', placeholder:'https://… (used in email 1)'},
+      ...(listNames.length ? [{name:'listNames', label:'Lead lists', type:'checks', options:listNames, full:true}] : []),
+      {name:'notes', label:'Notes', type:'textarea', rows:3, full:true},
+    ],
+    onDelete: p ? () => confirmDialog(`Delete lead "${p.business}" and its history?`, () => { S.prospects = S.prospects.filter(x => x.id !== p.id); save('Lead deleted'); closeModal(); render(); }) : null,
+    onSave: d => {
+      const listIds = (d.listNames || []).map(n => { const l = S.leadLists.find(x => x.name === n); return l ? l.id : ''; }).filter(Boolean);
+      delete d.listNames;
+      d.industry = SUB_TO_INDUSTRY[d.subcategory] || 'Real Estate';
+      d.categoryGroup = leadGroupOfSub(d.subcategory) || d.categoryGroup;
+      d.nextDue = d.nextFollowUp || d.nextDue || '';
+      if (p) { Object.assign(p, d, {listIds}); setLeadStage(p, d.stage); normalizeLead(p); }
+      else { const np = normalizeLead({id:uid(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:'', sequenceId:'', paused:false}, created:todayStr(), touch:0, ...d, listIds}); setLeadStage(np, d.stage); S.prospects.push(np); }
+      save(p ? 'Lead saved' : 'Lead added'); render();
+    }});
+}
+function leadListsView() {
+  if (!S.leadLists.length) return `<div class="empty">No lead lists yet. Create one like "Pasco Realtors" or "Salons Warm", then add leads by category and temperature.<div class="toolbar mt" style="justify-content:center"><button class="btn btn-sm btn-gold" data-act="newLeadList">Create list</button></div></div>`;
+  return S.leadLists.map(l => {
+    const members = S.prospects.filter(p => (p.listIds || []).includes(l.id));
+    return `<div class="list-item"><div class="grow"><div class="title">${esc(l.name)}</div>
+      <div class="small muted">${esc(l.categoryGroup || 'Any category')}${l.subcategory ? ' › ' + esc(l.subcategory) : ''} · ${esc(l.temperature || 'Any temperature')} · ${members.length} leads · ${members.filter(p => p.stage === 'Responded').length} responded${l.desc ? ' · ' + esc(l.desc) : ''}</div></div>
+      <div class="row-actions"><button class="btn btn-sm btn-gold" data-act="viewLeadList" data-id="${l.id}">Open</button>
+      <button class="btn btn-sm" data-act="enrollList" data-id="${l.id}">Enroll in sequence</button>
+      <button class="btn btn-sm" data-act="exportList" data-id="${l.id}">Export</button>
+      <button class="btn btn-sm btn-ghost" data-act="editLeadList" data-id="${l.id}">Edit</button>
+      <button class="btn btn-sm btn-danger" data-act="delLeadList" data-id="${l.id}">Delete</button></div></div>`;
+  }).join('');
+}
+function leadListDetail(id) {
+  const l = S.leadLists.find(x => x.id === id);
+  if (!l) { UI.leads.listId = ''; return leadListsView(); }
+  const members = S.prospects.filter(p => (p.listIds || []).includes(l.id));
+  const matching = S.prospects.filter(p => !(p.listIds || []).includes(l.id) && (!l.categoryGroup || p.categoryGroup === l.categoryGroup) && (!l.subcategory || p.subcategory === l.subcategory || (l.subcategory === 'Real Estate Agents' && p.subcategory === 'Real Estate Brokers')) && (!l.temperature || p.temperature === l.temperature));
+  return `<div class="toolbar" style="margin-bottom:10px"><button class="btn btn-sm" data-act="backLeadLists">← All lists</button>
+    <b>${esc(l.name)}</b><span class="small muted">${members.length} leads · ${esc(l.categoryGroup || '')}${l.subcategory ? ' › ' + esc(l.subcategory) : ''} · ${esc(l.temperature || 'Any temperature')}</span></div>
+    <div class="toolbar" style="margin-bottom:10px">
+      <button class="btn btn-sm btn-gold" data-act="addMatchingToList" data-id="${l.id}">Add matching leads (${matching.length})</button>
+      <button class="btn btn-sm" data-act="addLeadsToList" data-id="${l.id}">Add leads…</button>
+      <button class="btn btn-sm" data-act="newLeadInList" data-id="${l.id}">+ New lead in list</button>
+      <button class="btn btn-sm" data-act="importCsv">Import CSV</button>
+      <button class="btn btn-sm" data-act="enrollList" data-id="${l.id}">Enroll list in sequence</button>
+      <button class="btn btn-sm" data-act="exportList" data-id="${l.id}">Export list CSV</button></div>
+    ${members.length ? members.map(p => `<div class="list-item"><div class="grow"><div class="title">${esc(leadName(p))} ${tempBadge(p.temperature)} <span class="badge">${esc(p.stage)}</span></div>
+      <div class="small muted">${esc(p.contact || '')}${p.email ? ' · ' + esc(p.email) : ' · no email'} · ${esc(p.subcategory)}${p.seq && p.seq.enrolled ? ` · ✉ ${esc(leadSeq(p).name)} ${p.seq.step}/${leadSeq(p).steps.length}` : ''}</div></div>
+      <div class="row-actions"><button class="btn btn-sm btn-ghost" data-act="editLead" data-id="${p.id}">Edit</button>
+      <button class="btn btn-sm" data-act="removeFromList" data-id="${p.id}" data-list="${l.id}">Remove</button></div></div>`).join('')
+    : '<div class="empty">No leads in this list yet. Add matching leads, pick leads, add a new lead, or import a CSV, then add them here.</div>'}`;
+}
+function editLeadList(id) {
+  const l = id ? S.leadLists.find(x => x.id === id) : null;
+  openForm({title: l ? 'Edit lead list' : 'New lead list', values: l || {categoryGroup:'DBPR', subcategory:'Real Estate Agents', temperature:'Cold'},
+    fields:[{name:'name', label:'List name', required:true, full:true, placeholder:'Pasco Realtors, Salons Warm…'},
+      {name:'categoryGroup', label:'Category', type:'select', blank:'Any category', options:LEAD_GROUPS},
+      {name:'subcategory', label:'Subcategory', type:'select', blank:'Any subcategory', options:LEAD_SUBS},
+      {name:'temperature', label:'Temperature', type:'select', blank:'Any temperature', options:LEAD_TEMPS},
+      {name:'desc', label:'Notes', type:'textarea', rows:2, full:true}],
+    onSave: d => {
+      if (S.leadLists.some(x => x !== l && x.name.toLowerCase() === d.name.toLowerCase())) { toast('A list with that name already exists', 'error'); return false; }
+      if (l) Object.assign(l, d); else S.leadLists.push({id:uid(), created:todayStr(), ...d});
+      save(l ? 'List saved' : 'List created'); render();
+    }});
+}
+function leadsPipeline() {
+  if (!S.prospects.length) return `<div class="empty">No leads in the pipeline yet. Add a lead or import a CSV, then move them through stages here.<div class="toolbar mt" style="justify-content:center"><button class="btn btn-sm btn-gold" data-act="newLead">Add lead</button><button class="btn btn-sm" data-act="importCsv">Import CSV</button></div></div>`;
+  return `<p class="small muted">Move a lead with the stage menu on its card. Responded leads pause their sequence so you can follow up personally.</p>
+  <div class="pipe">${LEAD_STAGES.map(st => {
+    const ps = S.prospects.filter(p => p.stage === st);
+    return `<div class="pipe-col ${st === 'Responded' ? 'hot-col' : ''}"><div class="card-head"><b>${esc(st)}</b><span class="badge ${st === 'Responded' ? 'b-amber' : ''}">${ps.length}</span></div>
+      ${ps.length ? ps.slice(0, 60).map(p => `<div class="pipe-card"><b>${esc(leadName(p))}</b> ${tempBadge(p.temperature)}
+        <div class="small muted">${esc(p.subcategory)}${p.email ? '<br>' + esc(p.email) : ''}${p.nextFollowUp ? '<br>Next: ' + fmtShort(p.nextFollowUp) : ''}</div>
+        <select data-change="leadStage" data-id="${p.id}" aria-label="Move stage">${options(LEAD_STAGES, p.stage)}</select>
+        <div class="row-actions mt"><button class="btn btn-sm btn-ghost" data-act="editLead" data-id="${p.id}">Edit</button></div></div>`).join('') : '<div class="small muted">Empty</div>'}
+    </div>`;
+  }).join('')}</div>`;
+}
+function sequencesView() {
+  return `<p class="small muted">Sequences nurture a list or a single lead. Each step can carry a visual, a link, and a free content link. Send from your mail app for now; tracking stays here. Replies pause the sequence.</p>
+  <div class="toolbar" style="margin-bottom:10px"><button class="btn btn-sm btn-gold" data-act="newSequence">+ Sequence</button></div>
+  ${allSequences().map(sq => {
+    const enrolled = S.prospects.filter(p => p.seq && p.seq.enrolled && (p.seq.sequenceId || 'seq-cold-8x8') === sq.id);
+    return `<div class="card" style="box-shadow:none;margin-bottom:12px"><div class="card-head"><div><h3>${esc(sq.name)}</h3>
+      <div class="small muted">${esc(sq.temperature || 'Any')} · ${sq.steps.length} steps · every ${num(sq.cadenceDays) || 7} days${sq.subcategory ? ' · ' + esc(sq.categoryGroup) + ' › ' + esc(sq.subcategory) : ''} · ${enrolled.filter(seqActive).length} active / ${enrolled.length} enrolled</div></div>
+      <div class="row-actions"><button class="btn btn-sm" data-act="editSequence" data-id="${sq.id}">Settings</button>
+      ${sq.id !== 'seq-cold-8x8' ? `<button class="btn btn-sm btn-danger" data-act="delSequence" data-id="${sq.id}">Delete</button>` : ''}</div></div>
+      ${sq.steps.map((t, i) => `<div class="list-item"><span class="badge b-gold nowrap">Step ${i + 1}</span><div class="grow"><div class="title">${esc(t.subject)}</div>
+        <div class="small muted">${t.imageUrl ? 'Visual set · ' : ''}${t.ctaUrl ? 'Link: ' + esc(t.ctaLabel || t.ctaUrl) + ' · ' : ''}${t.contentUrl ? 'Content: ' + esc(t.contentLabel || t.contentUrl) : (t.contentLabel ? 'Content link to fill: ' + esc(t.contentLabel) : '')}</div></div>
+        <div class="row-actions"><button class="btn btn-sm" data-act="previewSeqStep" data-id="${sq.id}" data-i="${i}">Preview</button>
+        <button class="btn btn-sm btn-ghost" data-act="editSeqStep" data-id="${sq.id}" data-i="${i}">Edit</button>
+        <button class="btn btn-sm btn-danger" data-act="delSeqStep" data-id="${sq.id}" data-i="${i}">Delete</button></div></div>`).join('')}
+      <button class="btn btn-sm mt" data-act="addSeqStep" data-id="${sq.id}">+ Add step</button>
+    </div>`;
+  }).join('')}`;
+}
+function editSequence(id) {
+  const isCold = id === 'seq-cold-8x8';
+  const sq = isCold ? getSequence(id) : S.sequences.find(x => x.id === id);
+  openForm({title: sq ? 'Sequence settings' : 'New sequence', values: sq || {temperature:'Cold', cadenceDays:7, categoryGroup:'', subcategory:''},
+    fields:[{name:'name', label:'Sequence name', required:true, full:true},
+      {name:'temperature', label:'For temperature', type:'select', blank:'Any', options:LEAD_TEMPS},
+      {name:'categoryGroup', label:'Category', type:'select', blank:'Any category', options:LEAD_GROUPS},
+      {name:'subcategory', label:'Subcategory', type:'select', blank:'Any subcategory', options:LEAD_SUBS},
+      {name:'cadenceDays', label:'Days between steps', type:'number', min:1, max:60, required:true}],
+    onSave: d => {
+      d.cadenceDays = Math.max(1, num(d.cadenceDays) || 7);
+      if (isCold) { S.email.settings.cadenceDays = d.cadenceDays; }
+      else if (sq) Object.assign(sq, d);
+      else S.sequences.push({id:uid(), steps:[{subject:'Hi {{first_name}}', body:`Hi {{first_name}},\n\n\n\n{{signature}}`, imageUrl:'', ctaUrl:'', ctaLabel:'', contentUrl:'', contentLabel:''}], ...d});
+      save('Sequence saved'); render();
+    }});
+}
+function seqSteps(id) { return id === 'seq-cold-8x8' ? S.email.templates : (S.sequences.find(x => x.id === id) || {}).steps; }
+function editSeqStep(seqId, i) {
+  const steps = seqSteps(seqId); if (!steps) return;
+  const t = i >= 0 ? steps[i] : {subject:'', body:`Hi {{first_name}},\n\n\n\n{{signature}}`, imageUrl:'', ctaUrl:'https://storiesstudiosmedia.com', ctaLabel:'See Stories Studios', contentUrl:'', contentLabel:''};
+  openForm({title: (i >= 0 ? 'Edit step ' + (i + 1) : 'Add step') + ' · ' + getSequence(seqId).name, wide:true, values:t,
+    fields:[{name:'subject', label:'Subject', required:true, full:true},
+      {name:'body', label:'Body', type:'textarea', rows:12, full:true, required:true, help:'Merge fields: {{first_name}} {{business}} {{industry_label}} {{audience}} {{outcome}} {{content_idea}} {{landing_page}} {{video_line}} {{phone}} {{website}} {{signature}}. Keep {{signature}} for the address and opt-out.'},
+      {name:'imageUrl', label:'Visual / image URL', type:'url', full:true, placeholder:'https://… (shown in preview, link added to email)'},
+      {name:'ctaLabel', label:'Link button label', placeholder:'See Stories Studios, Book a call…'},
+      {name:'ctaUrl', label:'Link URL', type:'url', placeholder:'https://storiesstudiosmedia.com'},
+      {name:'contentLabel', label:'Free content label', placeholder:'The First Three Photos (free guide)'},
+      {name:'contentUrl', label:'Free content link URL', type:'url', placeholder:'https://… (paste the guide link when ready)'}],
+    onSave: d => {
+      if (!/\{\{signature\}\}/.test(d.body)) { toast('Keep {{signature}} in the body (required opt-out + address)', 'error'); return false; }
+      if (i >= 0) Object.assign(steps[i], d); else steps.push(d);
+      save('Step saved'); render();
+    }});
+}
+function previewSeqStep(seqId, i) {
+  const sq = getSequence(seqId), t = sq.steps[i]; if (!t) return;
+  const sample = S.prospects.find(p => p.subcategory === sq.subcategory) || S.prospects.find(p => p.email) || {business:'Sunshine Realty', contact:'Maria Lopez', industry:'Real Estate', subcategory:'Real Estate Agents', email:'maria@example.com'};
+  const r = renderSeqEmail(sample, sq, i);
+  openModal(`Preview · ${sq.name} · Step ${i + 1}`, `
+    <div class="small muted">Sample lead: ${esc(leadName(sample))}</div>
+    ${t.imageUrl ? `<img class="email-visual" src="${esc(t.imageUrl)}" alt="Email visual">` : ''}
+    <div class="note mt" style="white-space:pre-wrap"><b>${esc(r.subject)}</b>\n\n${esc(r.body)}</div>
+    <div class="toolbar mt">${t.ctaUrl ? `<a class="btn btn-gold" href="${esc(t.ctaUrl)}" target="_blank" rel="noopener">${esc(t.ctaLabel || t.ctaUrl)}</a>` : ''}${t.contentUrl ? `<a class="btn" href="${esc(t.contentUrl)}" target="_blank" rel="noopener">${esc(t.contentLabel || 'Free content')}</a>` : (t.contentLabel ? `<span class="small muted">Content link to fill: ${esc(t.contentLabel)}</span>` : '')}</div>`, true);
+}
+function enrollTargets(targets, label) {
+  const eligible = targets.filter(p => !p.optOut && EMAIL_RE.test(p.email || '') && !['Responded','Call Booked','Proposal','Client','Not Interested'].includes(p.stage));
+  const noEmail = targets.filter(p => !EMAIL_RE.test(p.email || '')).length;
+  if (!eligible.length) { toast(noEmail ? `No one to enroll: ${noEmail} lead(s) have no valid email` : 'No eligible leads to enroll', 'error'); return; }
+  openForm({title:'Enroll in sequence', saveLabel:'Enroll',
+    pre:`<div class="note full">${esc(label)}: ${eligible.length} lead(s) can be enrolled${noEmail ? `, ${noEmail} skipped (no valid email)` : ''}. Start dates spread out under your daily cap of ${num(S.email.settings.dailyLimit)}. Nothing sends automatically; due emails appear in the Due Queue for you to send from your mail app.</div>`,
+    values:{sequenceId: eligible[0].subcategory === 'Real Estate Agents' || eligible[0].subcategory === 'Real Estate Brokers' ? 'seq-pasco-realtors' : (eligible[0].temperature === 'Warm' || eligible[0].temperature === 'Hot' ? 'seq-warm-nurture' : 'seq-cold-8x8'), start: todayStr()},
+    fields:[{name:'sequenceId', label:'Sequence', type:'select', required:true, options: allSequences().map(sq => ({value:sq.id, label:`${sq.name} (${sq.steps.length} steps)`}))},
+      {name:'start', label:'First send date', type:'date', required:true}],
+    onSave: d => {
+      const cap = Math.max(1, num(S.email.settings.dailyLimit)), load = {};
+      S.prospects.filter(seqActive).forEach(p => { if (!eligible.includes(p)) load[p.seq.nextDue] = (load[p.seq.nextDue] || 0) + 1; });
+      let day = d.start;
+      for (const p of eligible) {
+        while ((load[day] || 0) >= cap) day = addDays(day, 1);
+        p.seq = {enrolled:true, step:0, nextDue:day, lastSent:'', sequenceId:d.sequenceId, paused:false};
+        setLeadStage(p, 'In Sequence'); p.nextFollowUp = day; load[day] = (load[day] || 0) + 1;
+      }
+      save(`${eligible.length} enrolled in ${getSequence(d.sequenceId).name} · first sends ${fmtShort(d.start)} to ${fmtShort(day)}`); render();
+    }});
+}
+function leadDueQueue() {
+  const due = emailsDue(), today = todayStr(), sent = sentOn(today), cap = num(S.email.settings.dailyLimit);
+  return `<p class="small muted">Sent today: ${sent} / ${cap} cap. Send from your mail app for now; tracking stays here. After sending, tap Mark sent in the email window.</p>
+  <div class="toolbar" style="margin-bottom:10px"><button class="btn btn-sm" data-act="exportQueue">Export due queue CSV</button></div>
+  ${due.length ? due.map(p => { const sq = leadSeq(p); return `<div class="list-item"><div class="grow">
+      <div class="title">${esc(leadName(p))} ${tempBadge(p.temperature)}</div>
+      <div class="small muted">${esc(p.email)} · ${esc(p.subcategory)} · ${esc(sq.name)} · Step ${p.seq.step + 1} of ${sq.steps.length}</div>
+      <div class="small">${esc(renderEmail(p, p.seq.step).subject)}</div>
+      <div class="small ${p.seq.nextDue < today ? 'neg' : 'muted'}">Due ${fmtShort(p.seq.nextDue)}</div></div>
+      <div class="row-actions"><button class="btn btn-sm btn-gold" data-act="emailOpen" data-id="${p.id}">Send</button>
+      <button class="btn btn-sm" data-act="pauseSeq" data-id="${p.id}">Pause</button></div></div>`; }).join('')
+  : '<div class="empty">No sequence emails due. Enroll a lead or a whole list from Lists or All Leads.</div>'}`;
+}
+function exportLeadsCsv(list, name) {
+  const cols = ['business','contact','email','phone','categoryGroup','subcategory','industry','temperature','stage','status','source','tags','lastTouch','nextFollowUp','address','licenseType','notes'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [cols.join(','), ...list.map(p => cols.map(c => q(p[c])).join(','))].join('\n');
+  downloadBlob(new Blob([csv], {type:'text/csv'}), name); toast(`${list.length} lead(s) exported`);
+}
+
+
+/* =========================================================
    14. MODULE: OUTREACH TRACKER
    ========================================================= */
 function viewOutreach() {
@@ -1622,7 +2110,7 @@ function editProspect(id) {
       const dup = S.prospects.find(x => x !== p && x.business.toLowerCase() === d.business.toLowerCase() && (x.phone || '') === (d.phone || ''));
       if (dup && !p && !confirm('A prospect with this name and phone already exists. Add anyway?')) return false;
       d.touch = Math.round(num(d.touch));
-      if (p) Object.assign(p, d); else S.prospects.push({id:uid(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:''}, created: todayStr(), ...d});
+      if (p) { Object.assign(p, d); p.stage = stageFromStatus(p.status); normalizeLead(p); } else S.prospects.push(normalizeLead({id:uid(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:'', sequenceId:'', paused:false}, created: todayStr(), ...d}));
       save(p ? 'Prospect saved' : 'Prospect added'); render();
     }});
 }
@@ -1642,7 +2130,7 @@ function logTouch(id) {
       p.history.push({type:d.type, date:d.date, note:d.note});
       p.touch = n; p.lastTouch = d.date;
       p.nextDue = n >= SEQUENCE_LENGTH ? '' : addDays(d.date, 7);
-      if (d.outcome !== 'No response yet') p.status = d.outcome; else if (p.status === 'New') p.status = 'In Sequence';
+      if (d.outcome !== 'No response yet') setLeadStage(p, stageFromStatus(d.outcome)); else if (p.status === 'New') setLeadStage(p, 'In Sequence'); p.nextFollowUp = p.nextDue;
       save(n >= SEQUENCE_LENGTH ? 'Touch 8 logged: sequence complete' : `Touch ${n} logged · next due ${fmtShort(p.nextDue)}`); render();
     }});
 }
@@ -1669,10 +2157,13 @@ const CSV_MAP = {
   phone:['phone','phone number','telephone','mobile','cell'], email:['email','email address','e-mail'],
   address:['address','address 1','address line 1','street','mailing address','street address'], city:['city'], state:['state'], zip:['zip','zip code','postal code'],
   notes:['notes','note'],
+  temperature:['temperature','temp'], stage:['stage','pipeline stage'], status:['status'],
+  categoryGroup:['category','category group','group'], subcategory:['subcategory','sub category','industry subcategory'],
+  tags:['tags','tag'], source:['source','lead source'], nextFollowUp:['next follow-up','next follow up','follow up','follow-up'],
 };
 function importCsv() {
   openForm({title:'Import prospects from CSV', saveLabel:'Import',
-    pre:`<div class="note full">First row must be headers. Recognized: business/licensee name, contact (or first + last name), license type, license number, phone, email, address, city, state, zip, industry, notes. Duplicates (same business + address) are skipped. New prospects get touch 0, due today.</div>
+    pre:`<div class="note full">First row must be headers. Recognized: business/licensee name, contact (or first + last name), license type, license number, phone, email, address, city, state, zip, industry, category, subcategory, temperature, stage, source, tags, notes. Duplicates (same business + address) are skipped. New prospects get touch 0, due today.</div>
       <div class="field full"><label>CSV file *</label><input type="file" id="csvFile" accept=".csv,text/csv"></div>`,
     values:{industry:'Real Estate', source:'DBPR list'},
     fields:[{name:'industry', label:'Industry (if the file has no industry column)', type:'select', options:INDUSTRY_NAMES, required:true},
@@ -1696,10 +2187,16 @@ function importCsv() {
             const business = get(r, 'business') || person; if (!business) { skipped++; continue; }
             const address = [get(r, 'address'), get(r, 'city'), [get(r, 'state'), get(r, 'zip')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
             const key = (business + '|' + address).toLowerCase(); if (seen.has(key)) { skipped++; continue; } seen.add(key);
-            const ind = INDUSTRY_NAMES.find(n => n.toLowerCase() === get(r, 'industry').toLowerCase()) || d.industry;
-            S.prospects.push({id:uid(), business, contact:get(r, 'contact') || (get(r, 'business') ? person : ''), industry:ind, licenseType:get(r, 'licenseType'),
-              phone:get(r, 'phone'), email:get(r, 'email'), address, source:d.source, status:'New', touch:0, lastTouch:'', nextDue:todayStr(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:''},
+            const subIn = LEAD_SUBS.find(n => n.toLowerCase() === get(r, 'subcategory').toLowerCase());
+            const ind = INDUSTRY_NAMES.find(n => n.toLowerCase() === get(r, 'industry').toLowerCase()) || (subIn ? SUB_TO_INDUSTRY[subIn] : d.industry);
+            const tempIn = LEAD_TEMPS.find(n => n.toLowerCase() === get(r, 'temperature').toLowerCase()) || 'Cold';
+            const stageIn = LEAD_STAGES.find(n => n.toLowerCase() === get(r, 'stage').toLowerCase()) || stageFromStatus(get(r, 'status'));
+            const np = normalizeLead({id:uid(), business, contact:get(r, 'contact') || (get(r, 'business') ? person : ''), industry:ind, subcategory:subIn || '', licenseType:get(r, 'licenseType'),
+              phone:get(r, 'phone'), email:get(r, 'email'), address, source:get(r, 'source') || d.source, status:statusFromStage(stageIn), stage:stageIn, temperature:tempIn, tags:get(r, 'tags'),
+              touch:0, lastTouch:'', nextDue:get(r, 'nextFollowUp') || todayStr(), nextFollowUp:get(r, 'nextFollowUp') || todayStr(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:'', sequenceId:'', paused:false},
               notes:[get(r, 'licenseNo') ? 'License #' + get(r, 'licenseNo') : '', get(r, 'notes')].filter(Boolean).join(' · '), created:todayStr()});
+            if (UI.leads.listId && S.leadLists.some(l => l.id === UI.leads.listId)) np.listIds = [UI.leads.listId];
+            S.prospects.push(np);
             added++;
           }
           save(`Imported ${added} prospect${added === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`); closeModal(); render();
@@ -1709,7 +2206,7 @@ function importCsv() {
     }});
 }
 function exportCsv() {
-  const cols = ['business','contact','industry','licenseType','phone','email','address','source','touch','lastTouch','nextDue','status','notes'];
+  const cols = ['business','contact','industry','categoryGroup','subcategory','temperature','stage','licenseType','phone','email','address','source','tags','touch','lastTouch','nextDue','nextFollowUp','status','notes'];
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = [cols.join(','), ...S.prospects.map(p => cols.map(c => q(p[c])).join(','))].join('\n');
   downloadBlob(new Blob([csv], {type:'text/csv'}), `prospects-${todayStr()}.csv`); toast('Prospects exported');
@@ -1724,7 +2221,7 @@ function exportCsv() {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const titleCase = s => /[a-z]/.test(s) ? s : s.toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase());
 function seqActive(p) {
-  return p.seq && p.seq.enrolled && !p.optOut && p.seq.step < 8 && EMAIL_RE.test(p.email || '') && ['New','In Sequence'].includes(p.status);
+  return p.seq && p.seq.enrolled && !p.seq.paused && !p.optOut && p.seq.step < leadSeq(p).steps.length && EMAIL_RE.test(p.email || '') && ['New','In Sequence'].includes(p.status);
 }
 function emailsDue(until = todayStr()) { return sortBy(S.prospects.filter(p => seqActive(p) && p.seq.nextDue && p.seq.nextDue <= until), p => p.seq.nextDue); }
 function sentOn(day) { return S.prospects.reduce((a, p) => a + p.history.filter(h => h.seq && h.date === day).length, 0); }
@@ -1738,11 +2235,18 @@ function mergeVars(p) {
     video_line: p.videoUrl ? `I recorded a short video for you here: ${p.videoUrl}\n\n` : '', license_type: p.licenseType || '', signature, phone: B.phone, website: site, address: B.address, sender_name: E.settings.senderName};
 }
 const fillTpl = (str, vars) => String(str).replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] != null ? vars[k] : m);
-function renderEmail(p, step) {
-  const t = S.email.templates[step], v = mergeVars(p);
-  const subject = fillTpl(t.subject, v), body = fillTpl(fillTpl(t.body, v), v);
+function renderSeqEmail(p, sq, step) {
+  const t = sq.steps[step] || {subject:'', body:''}, v = mergeVars(p);
+  const subject = fillTpl(t.subject, v);
+  let body = fillTpl(fillTpl(t.body, v), v);
+  const extras = [];
+  if (t.imageUrl) extras.push('Visual: ' + t.imageUrl);
+  if (t.ctaUrl) extras.push((t.ctaLabel || 'Learn more') + ': ' + t.ctaUrl);
+  if (t.contentUrl) extras.push((t.contentLabel || 'Free content') + ': ' + t.contentUrl);
+  if (extras.length) body += '\n\n' + extras.join('\n');
   return {subject, body, unfilled: /\{\{\w+\}\}/.test(subject + body)};
 }
+function renderEmail(p, step) { return renderSeqEmail(p, leadSeq(p), step); }
 function viewEmail() {
   const f = UI.email, due = emailsDue(), today = todayStr(), sent = sentOn(today), cap = num(S.email.settings.dailyLimit);
   const enrolled = S.prospects.filter(p => p.seq && p.seq.enrolled);
@@ -1755,7 +2259,7 @@ function viewEmail() {
   <div class="grid g4">
     <div class="card stat"><div class="label">Due today</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.seq.nextDue < today).length} overdue</div></div>
     <div class="card stat"><div class="label">Sent today</div><div class="value ${sent >= cap ? 'neg' : ''}">${sent} / ${cap}</div><div class="hint">Daily cap protects your inbox reputation</div></div>
-    <div class="card stat"><div class="label">In sequence</div><div class="value">${enrolled.filter(seqActive).length}</div><div class="hint">${enrolled.filter(p => p.seq.step >= 8).length} finished all 8</div></div>
+    <div class="card stat"><div class="label">In sequence</div><div class="value">${enrolled.filter(seqActive).length}</div><div class="hint">${enrolled.filter(p => p.seq.step >= leadSeq(p).steps.length).length} finished all 8</div></div>
     <div class="card stat"><div class="label">Replied / opted out</div><div class="value">${enrolled.filter(p => ['Replied','Meeting Set','Client'].includes(p.status)).length} / ${S.prospects.filter(p => p.optOut).length}</div></div>
   </div>
   <div class="card mt">
@@ -1774,7 +2278,7 @@ function emailList() {
   if (!list.length) return `<div class="empty">${f.tab === 'due' ? (S.prospects.some(p => p.seq && p.seq.enrolled) ? 'Nothing due. Nice work.' : 'No one enrolled yet. Tap "Enroll prospects". Only prospects with a valid email address can be enrolled.') : 'No enrolled prospects match.'}</div>`;
   return list.slice(0, 200).map(p => {
     const active = seqActive(p), step = p.seq.step;
-    const label = p.optOut ? '<span class="badge b-red">Opted out</span>' : step >= 8 ? '<span class="badge b-green">Finished</span>' : !active ? statusBadge(p.status) : `<span class="badge b-gold">Email ${step + 1} of 8</span>`;
+    const total = leadSeq(p).steps.length; const label = p.optOut ? '<span class="badge b-red">Opted out</span>' : step >= total ? '<span class="badge b-green">Finished</span>' : p.seq.paused ? '<span class="badge">Paused</span>' : !active ? statusBadge(p.status) : `<span class="badge b-gold">Email ${step + 1} of ${total}</span>`;
     return `<div class="list-item"><div class="grow"><div class="title">${esc(titleCase(p.business))}</div>
       <div class="small muted">${esc(p.email)} · ${esc(p.industry)}</div>
       ${active ? `<div class="small">${esc(renderEmail(p, step).subject)}</div><div class="small ${p.seq.nextDue < today ? 'neg' : 'muted'}">Due ${fmtShort(p.seq.nextDue)}</div>` : ''}</div>
@@ -1797,31 +2301,37 @@ function emailIndTab() {
 }
 function emailOpen(id) {
   const p = S.prospects.find(x => x.id === id); if (!p || !seqActive(p)) return;
-  const step = p.seq.step, r = renderEmail(p, step), cap = num(S.email.settings.dailyLimit), sent = sentOn(todayStr());
+  const step = p.seq.step, sq = leadSeq(p), t = sq.steps[step] || {}, r = renderEmail(p, step), cap = num(S.email.settings.dailyLimit), sent = sentOn(todayStr());
   const mailto = `mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent(r.subject)}&body=${encodeURIComponent(r.body)}`;
-  openModal(`Email ${step + 1} of 8 · ${titleCase(p.business)}`, `
+  openModal(`Email ${step + 1} of ${sq.steps.length} · ${sq.name} · ${titleCase(p.business)}`, `
     ${sent >= cap ? `<div class="warn">You've hit today's cap of ${cap}. Sending more from one inbox raises spam risk.</div>` : ''}
     ${r.unfilled ? '<div class="warn mt">Some {{fields}} are unfilled. Check before sending.</div>' : ''}
-    <div class="small muted mt">To: ${esc(p.email)}</div>
+    <div class="small muted mt">To: ${esc(p.email)} · Send from your mail app for now; tracking stays here.</div>
+    ${t.imageUrl ? `<img class="email-visual" src="${esc(t.imageUrl)}" alt="Email visual">` : ''}
     <div class="note mt" style="white-space:pre-wrap"><b>${esc(r.subject)}</b>\n\n${esc(r.body)}</div>
     <div class="toolbar mt">
       <a class="btn btn-gold" href="${esc(mailto)}" id="mailGo">Open in Mail</a>
       <button class="btn" data-act="emailCopy" data-id="${p.id}" data-part="subject">Copy subject</button>
-      <button class="btn" data-act="emailCopy" data-id="${p.id}" data-part="body">Copy body</button>
+      <button class="btn" data-act="emailCopy" data-id="${p.id}" data-part="body">Copy email</button>
+      ${t.ctaUrl ? `<a class="btn" href="${esc(t.ctaUrl)}" target="_blank" rel="noopener">${esc(t.ctaLabel || 'Open link')}</a>` : ''}
+      ${t.contentUrl ? `<a class="btn" href="${esc(t.contentUrl)}" target="_blank" rel="noopener">${esc(t.contentLabel || 'Free content')}</a>` : (t.contentLabel ? `<span class="small muted">Content link to fill in Sequences: ${esc(t.contentLabel)}</span>` : '')}
     </div>
     <p class="small muted mt">After you hit send in your mail app, come back and tap <b>Mark sent</b>.</p>
     <div class="modal-actions">
       <button class="btn btn-danger" data-act="emailOptOut" data-id="${p.id}" style="margin-right:auto">Opted out</button>
+      <button class="btn" data-act="pauseSeq" data-id="${p.id}">Pause sequence</button>
       <button class="btn" data-act="emailReplied" data-id="${p.id}">They replied</button>
       <button class="btn btn-gold" data-act="emailSent" data-id="${p.id}">Mark sent</button>
     </div>`);
 }
 function emailMarkSent(p) {
-  const step = p.seq.step, r = renderEmail(p, step), today = todayStr();
-  p.history.push({type:'Email', date: today, note:`Email ${step + 1}/8: ${r.subject}`, seq:true});
-  p.seq.step = step + 1; p.seq.lastSent = today; p.seq.nextDue = p.seq.step >= 8 ? '' : addDays(today, 7);
-  if (p.status === 'New') p.status = 'In Sequence';
-  save(p.seq.step >= 8 ? 'Email 8 sent: sequence finished' : `Email ${step + 1} sent · next ${fmtShort(p.seq.nextDue)}`);
+  const step = p.seq.step, sq = leadSeq(p), r = renderEmail(p, step), today = todayStr();
+  p.history.push({type:'Email', date: today, note:`${sq.name} ${step + 1}/${sq.steps.length}: ${r.subject}`, seq:true});
+  p.seq.step = step + 1; p.seq.lastSent = today;
+  p.seq.nextDue = p.seq.step >= sq.steps.length ? '' : addDays(today, Math.max(1, num(sq.cadenceDays) || 7));
+  p.lastTouch = today; p.nextFollowUp = p.seq.nextDue;
+  if (p.stage === 'New') setLeadStage(p, 'In Sequence');
+  save(p.seq.step >= sq.steps.length ? 'Final email sent: sequence finished' : `Email ${step + 1} sent · next ${fmtShort(p.seq.nextDue)}`);
 }
 function emailEnroll() {
   const eligible = S.prospects.filter(p => !(p.seq && p.seq.enrolled) && !p.optOut && EMAIL_RE.test(p.email || '') && ['New','In Sequence'].includes(p.status));
@@ -1843,7 +2353,7 @@ function emailEnroll() {
       let day = d.start;
       for (const p of list) {
         while ((load[day] || 0) >= cap) day = addDays(day, 1);
-        p.seq = {enrolled:true, step:0, nextDue: day, lastSent:''}; load[day] = (load[day] || 0) + 1;
+        p.seq = {enrolled:true, step:0, nextDue: day, lastSent:'', sequenceId:'seq-cold-8x8', paused:false}; setLeadStage(p, 'In Sequence'); p.nextFollowUp = day; load[day] = (load[day] || 0) + 1;
       }
       save(`${list.length} enrolled · first sends ${fmtShort(d.start)} to ${fmtShort(day)}`); render();
     }});
@@ -2327,6 +2837,46 @@ const ACTIONS = {
   genRecurring: () => { const n = generateRecurring(14); save(n ? `${n} recurring post${n > 1 ? 's' : ''} added` : 'Recurring posts are already up to date'); render(); },
   editTpl: d => editTpl(d.id),
   newProspect: () => editProspect(null),
+  leadTab: d => { UI.leads.tab = d.k; if (d.k !== 'lists') UI.leads.listId = ''; render(); },
+  leadFilterCat: d => { Object.assign(UI.leads, {tab:'all', group:d.group, sub:d.sub}); render(); },
+  leadFilterStage: d => { Object.assign(UI.leads, {tab:'all', stage:d.k}); render(); },
+  leadFilterTemp: d => { Object.assign(UI.leads, {tab:'all', temp:d.k}); render(); },
+  leadClearFilters: () => { Object.assign(UI.leads, {q:'', group:'', sub:'', temp:'', stage:''}); render(); },
+  newLead: () => editLead(null),
+  editLead: d => editLead(d.id),
+  newLeadInList: d => { const l = S.leadLists.find(x => x.id === d.id); editLead(null, l ? {categoryGroup:l.categoryGroup || 'DBPR', subcategory:l.subcategory || 'Real Estate Agents', temperature:l.temperature || 'Cold', listNames:[l.name]} : {}); },
+  leadExport: () => exportLeadsCsv(leadsFiltered(), `leads-${todayStr()}.csv`),
+  newLeadList: () => editLeadList(null),
+  editLeadList: d => editLeadList(d.id),
+  viewLeadList: d => { UI.leads.tab = 'lists'; UI.leads.listId = d.id; render(); },
+  backLeadLists: () => { UI.leads.listId = ''; render(); },
+  delLeadList: d => { const l = S.leadLists.find(x => x.id === d.id); if (l) confirmDialog(`Delete list "${l.name}"? Leads stay, they just leave the list.`, () => { S.leadLists = S.leadLists.filter(x => x.id !== l.id); S.prospects.forEach(p => p.listIds = (p.listIds || []).filter(x => x !== l.id)); UI.leads.listId = ''; save('List deleted'); render(); }); },
+  addMatchingToList: d => { const l = S.leadLists.find(x => x.id === d.id); if (!l) return;
+    const matching = S.prospects.filter(p => !(p.listIds || []).includes(l.id) && (!l.categoryGroup || p.categoryGroup === l.categoryGroup) && (!l.subcategory || p.subcategory === l.subcategory || (l.subcategory === 'Real Estate Agents' && p.subcategory === 'Real Estate Brokers')) && (!l.temperature || p.temperature === l.temperature));
+    matching.forEach(p => p.listIds.push(l.id)); save(matching.length ? `${matching.length} lead(s) added to ${l.name}` : 'No matching leads to add'); render(); },
+  addLeadsToList: d => { const l = S.leadLists.find(x => x.id === d.id); if (!l) return;
+    const candidates = S.prospects.filter(p => !(p.listIds || []).includes(l.id)).slice(0, 200);
+    if (!candidates.length) { toast('No leads outside this list yet. Add or import leads first.', 'error'); return; }
+    const label = p => `${leadName(p)} — ${p.email || p.phone || p.subcategory}`;
+    openForm({title:'Add leads to ' + l.name, saveLabel:'Add selected', values:{picked:[]},
+      fields:[{name:'picked', label:'Leads', type:'checks', options:candidates.map(label), full:true}],
+      onSave: v => { const chosen = candidates.filter(p => (v.picked || []).includes(label(p))); chosen.forEach(p => p.listIds.push(l.id)); save(`${chosen.length} lead(s) added to ${l.name}`); render(); }}); },
+  removeFromList: d => { const p = S.prospects.find(x => x.id === d.id); if (p) { p.listIds = (p.listIds || []).filter(x => x !== d.list); save('Removed from list'); render(); } },
+  enrollLead: d => { const p = S.prospects.find(x => x.id === d.id); if (p) enrollTargets([p], leadName(p)); },
+  enrollList: d => { const l = S.leadLists.find(x => x.id === d.id); if (l) enrollTargets(S.prospects.filter(p => (p.listIds || []).includes(l.id)), l.name); },
+  exportList: d => { const l = S.leadLists.find(x => x.id === d.id); if (l) exportLeadsCsv(S.prospects.filter(p => (p.listIds || []).includes(l.id)), `${l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${todayStr()}.csv`); },
+  exportQueue: () => { const due = emailsDue(); if (!due.length) { toast('Nothing due to export', 'error'); return; }
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = due.map(p => { const sq = leadSeq(p), r = renderEmail(p, p.seq.step); return [p.business, p.contact, p.email, p.subcategory, p.temperature, sq.name, p.seq.step + 1, p.seq.nextDue, r.subject, r.body]; });
+    downloadBlob(new Blob([[['business','contact','email','subcategory','temperature','sequence','step','due','subject','body'].join(','), ...rows.map(r => r.map(q).join(','))].join('\n')], {type:'text/csv'}), `email-due-queue-${todayStr()}.csv`); toast('Due queue exported'); },
+  pauseSeq: d => { const p = S.prospects.find(x => x.id === d.id); if (p && p.seq) { p.seq.paused = !p.seq.paused; save(p.seq.paused ? 'Sequence paused' : 'Sequence resumed'); closeModal(); render(); } },
+  newSequence: () => editSequence(null),
+  editSequence: d => editSequence(d.id),
+  delSequence: d => { const sq = S.sequences.find(x => x.id === d.id); if (sq) confirmDialog(`Delete sequence "${sq.name}"? Enrolled leads keep their history.`, () => { S.sequences = S.sequences.filter(x => x.id !== sq.id); save('Sequence deleted'); render(); }); },
+  editSeqStep: d => editSeqStep(d.id, +d.i),
+  addSeqStep: d => editSeqStep(d.id, -1),
+  delSeqStep: d => { const steps = seqSteps(d.id); if (steps && steps.length > 1) confirmDialog(`Delete step ${+d.i + 1}?`, () => { steps.splice(+d.i, 1); save('Step deleted'); render(); }); else toast('A sequence needs at least one step', 'error'); },
+  previewSeqStep: d => previewSeqStep(d.id, +d.i),
   editProspect: d => editProspect(d.id),
   delProspect: d => { const p = S.prospects.find(x => x.id === d.id); if (p) confirmDialog(`Delete prospect "${p.business}" and its touch history?`, () => { S.prospects = S.prospects.filter(x => x.id !== p.id); save('Prospect deleted'); render(); }); },
   logTouch: d => logTouch(d.id),
@@ -2339,8 +2889,8 @@ const ACTIONS = {
   emailOpen: d => emailOpen(d.id),
   emailCopy: d => { const p = S.prospects.find(x => x.id === d.id); if (p) { const r = renderEmail(p, p.seq.step); copyText(d.part === 'subject' ? r.subject : r.body); } },
   emailSent: d => { const p = S.prospects.find(x => x.id === d.id); if (p && seqActive(p)) { emailMarkSent(p); closeModal(); render(); } },
-  emailReplied: d => { const p = S.prospects.find(x => x.id === d.id); if (!p) return; p.status = 'Replied'; p.history.push({type:'Email', date: todayStr(), note:'Replied to email sequence', seq:false}); save('Marked replied · sequence stopped. Follow up personally.'); closeModal(); render(); },
-  emailOptOut: d => { const p = S.prospects.find(x => x.id === d.id); if (!p) return; confirmDialog(`Mark ${titleCase(p.business)} as opted out? They will never be emailed again.`, () => { p.optOut = true; p.status = 'Not Interested'; p.notes = [p.notes, `Opted out of email ${todayStr()}`].filter(Boolean).join(' · '); save('Opted out · removed from all emails'); closeModal(); render(); }, 'Opt out'); },
+  emailReplied: d => { const p = S.prospects.find(x => x.id === d.id); if (!p) return; setLeadStage(p, 'Responded'); p.history.push({type:'Email', date: todayStr(), note:'Replied to email sequence', seq:false}); save('Marked replied · sequence stopped. Follow up personally.'); closeModal(); render(); },
+  emailOptOut: d => { const p = S.prospects.find(x => x.id === d.id); if (!p) return; confirmDialog(`Mark ${titleCase(p.business)} as opted out? They will never be emailed again.`, () => { p.optOut = true; setLeadStage(p, 'Not Interested'); p.notes = [p.notes, `Opted out of email ${todayStr()}`].filter(Boolean).join(' · '); save('Opted out · removed from all emails'); closeModal(); render(); }, 'Opt out'); },
   emailEditTpl: (d, el, e) => { e.stopPropagation(); const i = +d.i, t = S.email.templates[i];
     openForm({title:`Edit email ${i + 1}`, wide:true, values:t, fields:[{name:'subject', label:'Subject', required:true, full:true}, {name:'body', label:'Body', type:'textarea', rows:16, full:true, required:true, help:'Keep {{signature}} at the end: it carries the address and opt-out line the law requires.'}],
       onSave: v => { if (!/\{\{signature\}\}/.test(v.body)) { toast('Keep {{signature}} in the body (required opt-out + address)', 'error'); return false; } Object.assign(t, v); save(`Email ${i + 1} saved`); render(); }}); },
@@ -2386,6 +2936,8 @@ const ACTIONS = {
   delNumbers: d => confirmDialog(`Delete logged numbers for ${monthLabel(d.k)}?`, () => { delete S.numbers[d.k]; save('Month deleted'); render(); }),
 };
 const FILTERS = {
+  leadFilter: (el) => { UI.leads[el.dataset.k] = el.value; const list = $('#list'); if (UI.leads.tab === 'all' && list) list.innerHTML = leadsList(); else render(); },
+  leadStage: (el) => { const p = S.prospects.find(x => x.id === el.dataset.id); if (p) { setLeadStage(p, el.value); p.history.push({type:'Stage', date:todayStr(), note:'Moved to ' + el.value}); save(`${leadName(p)} moved to ${el.value}`); render(); } },
   docsFilter: (el) => { UI.docs[el.dataset.k] = el.value; $('#list').innerHTML = docsList(); },
   socialFilter: (el) => { UI.social[el.dataset.k] = el.value; $('#list').innerHTML = socialBody(); },
   outreachFilter: (el) => { UI.outreach[el.dataset.k] = el.value; $('#list').innerHTML = outreachList(); },
