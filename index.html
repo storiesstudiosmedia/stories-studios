@@ -95,7 +95,7 @@ a{color:var(--gold-d)}
 .btn-danger:hover{background:var(--red-l)}
 .btn-sm{padding:5px 9px;font-size:12.5px;border-radius:7px}
 .btn.on{background:var(--gold-l);border-color:var(--gold);color:var(--gold-d)}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;background:#fff;padding:7px 12px;font:inherit;cursor:pointer;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}
 .seg button.on{background:var(--gold);color:#fff}
@@ -379,6 +379,8 @@ const leadGroupOfSub = sub => { const t = LEAD_TAXONOMY.find(x => x.subs.include
 const stageFromStatus = st => ({'New':'New','In Sequence':'In Sequence','Replied':'Responded','Meeting Set':'Call Booked','Client':'Client','Not Interested':'Not Interested'})[st] || 'New';
 const statusFromStage = st => ({'New':'New','In Sequence':'In Sequence','Contacted':'In Sequence','Responded':'Replied','Call Booked':'Meeting Set','Proposal':'Meeting Set','Client':'Client','Not Interested':'Not Interested'})[st] || 'New';
 function normalizeLead(p) {
+  if (!p.business && p.name) p.business = p.name;
+  if (!p.contact && p.name) p.contact = p.name;
   if (!Array.isArray(p.history)) p.history = [];
   if (!p.seq || typeof p.seq !== 'object') p.seq = {enrolled:false, step:0, nextDue:'', lastSent:''};
   if (p.seq.sequenceId == null) p.seq.sequenceId = '';
@@ -1755,7 +1757,17 @@ function getSequence(id) {
 function allSequences() { return [getSequence('seq-cold-8x8'), ...S.sequences]; }
 function leadSeq(p) { return getSequence(p.seq && p.seq.sequenceId); }
 const tempBadge = t => `<span class="badge temp-${esc(t)}">${esc(t)}</span>`;
-const leadName = p => titleCase(p.business || p.contact || 'Lead');
+const leadName = p => titleCase(p.business || p.contact || p.name || 'Lead');
+/* New Leads (Steven, Dec 29 2026): stage New, website inquiries first so
+   inbound HighLevel inquiries are never buried under cold outreach lists. */
+const isWebsiteLead = p => /website|inquire|inquiry/i.test([p.source, p.tags].join(' '));
+function newLeads() {
+  return S.prospects.filter(p => p.stage === 'New').sort((a, b) =>
+    (isWebsiteLead(b) - isWebsiteLead(a)) ||
+    String(b.created || '').localeCompare(String(a.created || '')) ||
+    leadName(a).localeCompare(leadName(b)));
+}
+const leadReceived = p => p.created ? (String(p.created).includes('T') ? fmtStamp(p.created) : fmtShort(p.created)) : '';
 function leadsFiltered() {
   const f = UI.leads, q = f.q.toLowerCase();
   return S.prospects.filter(p =>
@@ -1765,10 +1777,11 @@ function leadsFiltered() {
     (!q || [p.business, p.contact, p.email, p.phone, p.subcategory, p.tags, p.notes, p.source].join(' ').toLowerCase().includes(q)));
 }
 function viewLeads() {
-  const f = UI.leads, due = emailsDue(), responded = S.prospects.filter(p => p.stage === 'Responded').length;
-  const tabs = [['overview','Overview'],['all','All Leads'],['lists','Lists'],['pipeline','Pipeline'],['sequences','Sequences'],['due',`Due Queue (${due.length})`]];
+  const f = UI.leads, due = emailsDue(), responded = S.prospects.filter(p => p.stage === 'Responded').length, fresh = newLeads();
+  const tabs = [['overview','Overview'],['new',`New Leads <span class="badge ${fresh.some(isWebsiteLead) ? 'b-amber' : 'b-gold'}">${fresh.length}</span>`],['all','All Leads'],['lists','Lists'],['pipeline','Pipeline'],['sequences','Sequences'],['due',`Due Queue (${due.length})`]];
   let body = '';
-  if (f.tab === 'overview') body = leadsOverview();
+  if (f.tab === 'new') body = newLeadsView(fresh);
+  else if (f.tab === 'overview') body = leadsOverview();
   else if (f.tab === 'lists') body = f.listId ? leadListDetail(f.listId) : leadListsView();
   else if (f.tab === 'pipeline') body = leadsPipeline();
   else if (f.tab === 'sequences') body = sequencesView();
@@ -1780,7 +1793,7 @@ function viewLeads() {
     <div class="toolbar"><button class="btn" data-act="importCsv">Import CSV</button><button class="btn" data-act="leadExport">Export CSV</button><button class="btn" data-act="newLeadList">+ List</button><button class="btn btn-gold" data-act="newLead">+ Lead</button></div>
   </div>
   <div class="grid g4">
-    <div class="card stat"><div class="label">Total leads</div><div class="value">${S.prospects.length}</div><div class="hint">${S.prospects.filter(p => p.temperature === 'Cold').length} cold · ${S.prospects.filter(p => p.temperature === 'Warm').length} warm · ${S.prospects.filter(p => p.temperature === 'Hot').length} hot</div></div>
+    <div class="card stat"><div class="label">Total leads</div><div class="value">${S.prospects.length}</div><div class="hint">${fresh.length} new (${fresh.filter(isWebsiteLead).length} website) · ${S.prospects.filter(p => p.temperature === 'Cold').length} cold · ${S.prospects.filter(p => p.temperature === 'Warm').length} warm · ${S.prospects.filter(p => p.temperature === 'Hot').length} hot</div></div>
     <div class="card stat"><div class="label">Responded</div><div class="value">${responded}</div><div class="hint">Follow up personally, sequences pause</div></div>
     <div class="card stat"><div class="label">Emails due today</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.seq.nextDue < todayStr()).length} overdue</div></div>
     <div class="card stat"><div class="label">Lists</div><div class="value">${S.leadLists.length}</div><div class="hint">${S.prospects.filter(p => p.stage === 'Client').length} clients won</div></div>
@@ -1817,11 +1830,21 @@ function leadFiltersHtml() {
   </div>`;
 }
 function leadsAllView() { return leadFiltersHtml() + `<div id="list">${leadsList()}</div>`; }
-function leadsList() {
-  const list = sortBy(leadsFiltered(), p => (p.stage === 'Responded' ? '0' : '1') + (p.nextFollowUp || p.nextDue || '9999'));
-  if (!list.length) return `<div class="empty">${S.prospects.length ? 'No leads match these filters.' : 'No leads yet. Add a lead or import a CSV to get started.'}<div class="toolbar mt" style="justify-content:center"><button class="btn btn-sm btn-gold" data-act="newLead">Add lead</button><button class="btn btn-sm" data-act="importCsv">Import CSV</button></div></div>`;
-  return list.slice(0, 300).map(p => `<div class="list-item"><div class="grow">
-      <div class="title">${esc(leadName(p))} ${tempBadge(p.temperature)} ${statusBadge(p.stage === 'Responded' ? 'Replied' : p.status)}<span class="badge">${esc(p.stage)}</span></div>
+function newLeadsView(fresh) {
+  fresh = fresh || newLeads();
+  const web = fresh.filter(isWebsiteLead), other = fresh.filter(p => !isWebsiteLead(p));
+  if (!fresh.length) return `<div class="empty">No new leads right now. Website inquiries from the inquire page land here first, newest at the top, as soon as they are added to the CRM.</div>`;
+  return `<p class="small muted">Stage <b>New</b>, newest first. Website inquiries are pinned at the top so they never get buried under cold outreach lists. Move a lead to Contacted (Edit, or Pipeline) once you have reached out and it leaves this section.</p>
+    <h4>Website inquiries <span class="badge b-amber">${web.length}</span></h4>
+    ${web.length ? web.slice(0, 300).map(p => leadCard(p, true)).join('') : '<div class="small muted">No website inquiries waiting.</div>'}
+    <h4>Other new leads <span class="badge b-gold">${other.length}</span></h4>
+    ${other.length ? other.slice(0, 300).map(p => leadCard(p, true)).join('') : '<div class="small muted">No other leads in stage New.</div>'}
+    ${fresh.length > 600 ? `<p class="small muted mt">Showing the newest 300 in each group of ${fresh.length} new leads.</p>` : ''}`;
+}
+function leadCard(p, showReceived) {
+  return `<div class="list-item"><div class="grow">
+      <div class="title">${esc(leadName(p))} ${tempBadge(p.temperature)} ${statusBadge(p.stage === 'Responded' ? 'Replied' : p.status)}<span class="badge">${esc(p.stage)}</span>${isWebsiteLead(p) ? '<span class="badge b-amber">Website inquiry</span>' : ''}</div>
+      ${showReceived && leadReceived(p) ? `<div class="small muted">Received ${esc(leadReceived(p))}${p.source ? ' · ' + esc(p.source) : ''}</div>` : ''}
       <div class="small muted">${esc(p.contact || '')}${p.contact && (p.email || p.phone) ? ' · ' : ''}${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? ` · <a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}</div>
       <div class="small muted">${esc(p.categoryGroup)} › ${esc(p.subcategory)}${p.source ? ' · ' + esc(p.source) : ''}${p.tags ? ' · ' + esc(p.tags) : ''}${(p.listIds || []).length ? ' · Lists: ' + p.listIds.map(id => { const l = S.leadLists.find(x => x.id === id); return l ? esc(l.name) : ''; }).filter(Boolean).join(', ') : ''}</div>
       <div class="small muted">${p.lastTouch ? 'Last touch ' + fmtShort(p.lastTouch) + ' · ' : ''}${p.nextFollowUp ? 'Next follow-up ' + fmtShort(p.nextFollowUp) : ''}${p.seq && p.seq.enrolled ? ` · ✉ ${esc(leadSeq(p).name)} step ${Math.min(p.seq.step + 1, leadSeq(p).steps.length)}/${leadSeq(p).steps.length}${p.seq.paused ? ' (paused)' : ''}` : ''}${p.optOut ? ' · opted out' : ''}</div>
@@ -1830,7 +1853,12 @@ function leadsList() {
       <button class="btn btn-sm" data-act="enrollLead" data-id="${p.id}">Enroll</button>
       <button class="btn btn-sm btn-ghost" data-act="editLead" data-id="${p.id}">Edit</button>
       <button class="btn btn-sm btn-danger" data-act="delProspect" data-id="${p.id}">Delete</button>
-    </div></div>`).join('') + (list.length > 300 ? `<p class="small muted mt">Showing 300 of ${list.length}. Narrow with filters.</p>` : '');
+    </div></div>`;
+}
+function leadsList() {
+  const list = sortBy(leadsFiltered(), p => (p.stage === 'Responded' ? '0' : '1') + (p.nextFollowUp || p.nextDue || '9999'));
+  if (!list.length) return `<div class="empty">${S.prospects.length ? 'No leads match these filters.' : 'No leads yet. Add a lead or import a CSV to get started.'}<div class="toolbar mt" style="justify-content:center"><button class="btn btn-sm btn-gold" data-act="newLead">Add lead</button><button class="btn btn-sm" data-act="importCsv">Import CSV</button></div></div>`;
+  return list.slice(0, 300).map(p => leadCard(p)).join('') + (list.length > 300 ? `<p class="small muted mt">Showing 300 of ${list.length}. Narrow with filters.</p>` : '');
 }
 function editLead(id, preset) {
   const p = id ? S.prospects.find(x => x.id === id) : null;
