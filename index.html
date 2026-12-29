@@ -284,7 +284,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
         <button class="btn btn-sm" data-act="importPick">Import Data</button>
       </div>
       <input type="file" id="importFile" accept=".json,application/json" class="hidden">
-      <div class="backup-note" id="backupNote"></div><div class="backup-note" id="cloudNote">Cloud sync: checking…</div><button class="btn btn-sm" id="cloudBtn" style="margin-top:6px">Sign in to cloud sync</button>
+      <div class="backup-note" id="backupNote"></div><div class="backup-note" id="cloudNote">Cloud sync: checking…</div><button class="btn btn-sm" id="cloudBtn" style="margin-top:6px">Sign in to cloud sync</button><button class="btn btn-sm" id="cloudPwBtn" style="margin-top:6px">Set cloud password</button>
     </div>
   </aside>
   <div class="scrim" data-act="closeNav"></div>
@@ -592,27 +592,66 @@ function save(msg) { if (persist() && msg) toast(msg); updateBackupNote(); if(ty
 /* Cloud sync (Supabase, private, authenticated only) */
 const SB_URL='https://mpwcyxabamzdxwglxtij.supabase.co';
 const SB_KEY='sb_publishable_Q-WsuPJc7AuT94zUH5Odug_CBaM2DHy';
-let sb=null, cloudTimer=null, cloudReady=false;
+let sb=null, cloudTimer=null, cloudReady=false, cloudChannel=null;
+/* Guard against overwriting newer local work with older cloud data, and
+   against applying our own realtime echo. We remember the newest cloud
+   updated_at we have applied or pushed, plus when local data last changed. */
+let cloudSeenAt=localStorage.getItem('ssc_cloud_seen_at')||'';
+let cloudLocalDirtyAt=localStorage.getItem('ssc_cloud_local_dirty_at')||'';
 function cloudNote(t){const e=document.getElementById('cloudNote'); if(e)e.textContent=t;}
+function cloudMarkSeen(ts){ if(ts&&ts>cloudSeenAt){cloudSeenAt=ts; try{localStorage.setItem('ssc_cloud_seen_at',ts);}catch(e){}} }
+function cloudMarkDirty(){ cloudLocalDirtyAt=new Date().toISOString(); try{localStorage.setItem('ssc_cloud_local_dirty_at',cloudLocalDirtyAt);}catch(e){} }
 async function cloudPush(){ if(!sb||!cloudReady)return; const {data:{session}}=await sb.auth.getSession(); if(!session)return;
- const {error}=await sb.from('app_state').upsert({id:'main',data:S,updated_at:new Date().toISOString()});
+ const ts=new Date().toISOString();
+ const {error}=await sb.from('app_state').upsert({id:'main',data:S,updated_at:ts});
+ if(!error){ cloudMarkSeen(ts); cloudLocalDirtyAt=''; try{localStorage.removeItem('ssc_cloud_local_dirty_at');}catch(e){} }
  cloudNote(error?('Cloud sync error: '+error.message):('Cloud synced '+new Date().toLocaleTimeString())); }
-function cloudQueue(){ clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudPush,800); }
+function cloudQueue(){ cloudMarkDirty(); clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudPush,800); }
+function cloudApply(row,src){ if(!row||!row.data||!Object.keys(row.data).length)return false;
+ const ts=row.updated_at||'';
+ if(ts&&cloudSeenAt&&ts<=cloudSeenAt)return false; /* already seen / own echo */
+ if(cloudLocalDirtyAt&&ts&&cloudLocalDirtyAt>ts){ cloudNote('Cloud has older data than this device; keeping this device and re-syncing'); cloudQueue(); return false; }
+ S=normalize(row.data); persist(); render(); cloudMarkSeen(ts);
+ cloudLocalDirtyAt=''; try{localStorage.removeItem('ssc_cloud_local_dirty_at');}catch(e){}
+ cloudNote('Cloud '+(src==='live'?'updated live ':'loaded ')+new Date(ts||Date.now()).toLocaleTimeString()); return true; }
 async function cloudPull(){ const {data,error}=await sb.from('app_state').select('data,updated_at').eq('id','main').maybeSingle();
  if(error){cloudNote('Cloud sync error: '+error.message);return;}
- if(data&&data.data&&Object.keys(data.data).length){ S=normalize(data.data); persist(); render(); cloudNote('Cloud loaded '+new Date(data.updated_at).toLocaleString()); }
+ if(data&&data.data&&Object.keys(data.data).length){ if(!cloudApply(data,'pull')&&!cloudLocalDirtyAt)cloudNote('Cloud sync on, up to date'); }
  else { await cloudPush(); } }
+function cloudRealtime(){ if(!sb||cloudChannel)return;
+ try{ cloudChannel=sb.channel('app_state_main')
+  .on('postgres_changes',{event:'*',schema:'public',table:'app_state',filter:'id=eq.main'},
+    payload=>{ if(payload&&payload.new)cloudApply(payload.new,'live'); })
+  .subscribe(); }catch(e){ /* realtime is best-effort; pull on open still works */ } }
+async function cloudSignedIn(session,btn){ cloudReady=true;
+ btn.textContent='Cloud sync on ('+session.user.email+')';
+ cloudRealtime(); await cloudPull(); }
 async function initCloud(){ try{ sb=window.supabase.createClient(SB_URL,SB_KEY); }catch(e){cloudNote('Cloud unavailable');return;}
  const btn=document.getElementById('cloudBtn');
+ const pwBtn=document.getElementById('cloudPwBtn');
  const {data:{session}}=await sb.auth.getSession();
- if(session){ cloudReady=true; btn.textContent='Cloud sync on ('+session.user.email+')'; await cloudPull(); }
+ if(session){ await cloudSignedIn(session,btn); }
  else { cloudNote('Cloud sync: sign in once'); }
  btn.onclick=async()=>{ const {data:{session}}=await sb.auth.getSession();
-   if(session){ cloudReady=true; await cloudPull(); await cloudPush(); return; }
-   const email=prompt('Email for cloud sync sign-in link:','storiesstudiosagency@gmail.com'); if(!email)return;
-   const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.href.split('#')[0]}});
-   cloudNote(error?('Sign-in error: '+error.message):'Check your email and tap the sign-in link'); };
- sb.auth.onAuthStateChange(async(_e,session)=>{ if(session&&!cloudReady){cloudReady=true; btn.textContent='Cloud sync on ('+session.user.email+')'; await cloudPull();} });
+   if(session){ await cloudSignedIn(session,btn); await cloudPush(); return; }
+   const email=prompt('Email for cloud sync:','storiesstudiosagency@gmail.com'); if(!email)return;
+   const password=prompt('Password for cloud sync (leave blank to get an email sign-in link instead):');
+   if(!password){ const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.href.split('#')[0]}});
+     cloudNote(error?('Sign-in error: '+error.message):'Check your email and tap the sign-in link'); return; }
+   const signIn=await sb.auth.signInWithPassword({email,password});
+   if(!signIn.error&&signIn.data&&signIn.data.session){ await cloudSignedIn(signIn.data.session,btn); return; }
+   if(!confirm('Could not sign in with that password. Create a new cloud account with this email and password?')){ cloudNote('Sign-in error: '+(signIn.error?signIn.error.message:'unknown')); return; }
+   const signUp=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.href.split('#')[0]}});
+   if(signUp.error){ cloudNote('Sign-up error: '+signUp.error.message); return; }
+   if(signUp.data&&signUp.data.session){ await cloudSignedIn(signUp.data.session,btn); return; }
+   cloudNote('Account created. Confirm your email, then tap Sign in to cloud sync and use your password.'); };
+ if(pwBtn)pwBtn.onclick=async()=>{ const {data:{session}}=await sb.auth.getSession();
+   if(!session){ cloudNote('Sign in to cloud sync first, then set your password here.'); return; }
+   const password=prompt('New cloud password for '+session.user.email+' (at least 6 characters):'); if(!password)return;
+   if(password.length<6){ cloudNote('Password too short: use at least 6 characters.'); return; }
+   const {error}=await sb.auth.updateUser({password});
+   cloudNote(error?('Could not set password: '+error.message):'Cloud password set. Use it to sign in on the home-screen app and other devices.'); };
+ sb.auth.onAuthStateChange(async(_e,session)=>{ if(session&&!cloudReady){ await cloudSignedIn(session,btn); } });
 }
 
 
