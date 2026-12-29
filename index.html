@@ -82,6 +82,10 @@ a{color:var(--gold-d)}
 .stat .label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
 .stat .value{font-size:26px;font-weight:750;margin:4px 0 2px}
 .stat .hint{font-size:12px;color:var(--muted)}
+.stat-click{cursor:pointer}
+.stat-click:hover{border-color:var(--gold)}
+.stat-click:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.stat-click .go{font-size:12px;color:var(--gold-d);font-weight:650;margin-top:6px}
 .progress{height:8px;background:#eef0f2;border-radius:99px;overflow:hidden;margin-top:8px}
 .progress > div{height:100%;background:var(--gold);border-radius:99px;transition:width .3s}
 .progress.ok > div{background:var(--green)}
@@ -684,7 +688,7 @@ function save(msg) { if (persist() && msg) toast(msg); updateBackupNote(); if(ty
 /* Cloud sync (Supabase, private, authenticated only) */
 const SB_URL='https://mpwcyxabamzdxwglxtij.supabase.co';
 const SB_KEY='sb_publishable_Q-WsuPJc7AuT94zUH5Odug_CBaM2DHy';
-let sb=null, cloudTimer=null, cloudReady=false, cloudChannel=null;
+let sb=null, cloudTimer=null, cloudReady=false, cloudChannel=null, cloudPulled=false, cloudPushPending=false;
 /* Guard against overwriting newer local work with older cloud data, and
    against applying our own realtime echo. We remember the newest cloud
    updated_at we have applied or pushed, plus when local data last changed. */
@@ -693,7 +697,25 @@ let cloudLocalDirtyAt=localStorage.getItem('ssc_cloud_local_dirty_at')||'';
 function cloudNote(t){const e=document.getElementById('cloudNote'); if(e)e.textContent=t;}
 function cloudMarkSeen(ts){ if(ts&&ts>cloudSeenAt){cloudSeenAt=ts; try{localStorage.setItem('ssc_cloud_seen_at',ts);}catch(e){}} }
 function cloudMarkDirty(){ cloudLocalDirtyAt=new Date().toISOString(); try{localStorage.setItem('ssc_cloud_local_dirty_at',cloudLocalDirtyAt);}catch(e){} }
-async function cloudPush(){ if(!sb||!cloudReady)return; const {data:{session}}=await sb.auth.getSession(); if(!session)return;
+/* Merge leads by id, falling back to email when an id is missing, so a
+   device with stale/empty local data can never wipe cloud leads (and a
+   locally added lead survives its first pull). Dec 29 2026 sync fix. */
+function mergeProspectsInto(d,incoming){ if(!Array.isArray(d.prospects))d.prospects=[];
+ const ids=new Set(),emails=new Set();
+ d.prospects.forEach(x=>{ if(x.id)ids.add(x.id); if(x.email)emails.add(String(x.email).toLowerCase()); });
+ let added=0;
+ (Array.isArray(incoming)?incoming:[]).forEach(x=>{ if(!x)return;
+  const em=x.email?String(x.email).toLowerCase():'';
+  if((x.id&&ids.has(x.id))||(!x.id&&em&&emails.has(em)))return;
+  d.prospects.push(x); added++; if(x.id)ids.add(x.id); if(em)emails.add(em); });
+ return added; }
+function mergeByIdInto(d,key,incoming){ if(!Array.isArray(d[key]))d[key]=[];
+ const ids=new Set(d[key].map(x=>x&&x.id).filter(Boolean)); let added=0;
+ (Array.isArray(incoming)?incoming:[]).forEach(x=>{ if(!x||!x.id||ids.has(x.id))return; d[key].push(x); ids.add(x.id); added++; });
+ return added; }
+async function cloudPush(){ if(!sb||!cloudReady)return;
+ if(!cloudPulled){ cloudPushPending=true; return; } /* never push before first pull: stale local must not overwrite cloud */
+ const {data:{session}}=await sb.auth.getSession(); if(!session)return;
  const ts=new Date().toISOString();
  const {error}=await sb.from('app_state').upsert({id:'main',data:S,updated_at:ts});
  if(!error){ cloudMarkSeen(ts); cloudLocalDirtyAt=''; try{localStorage.removeItem('ssc_cloud_local_dirty_at');}catch(e){} }
@@ -701,15 +723,49 @@ async function cloudPush(){ if(!sb||!cloudReady)return; const {data:{session}}=a
 function cloudQueue(){ cloudMarkDirty(); clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudPush,800); }
 function cloudApply(row,src){ if(!row||!row.data||!Object.keys(row.data).length)return false;
  const ts=row.updated_at||'';
- if(ts&&cloudSeenAt&&ts<=cloudSeenAt)return false; /* already seen / own echo */
- if(cloudLocalDirtyAt&&ts&&cloudLocalDirtyAt>ts){ cloudNote('Cloud has older data than this device; keeping this device and re-syncing'); cloudQueue(); return false; }
- S=normalize(row.data); persist(); render(); cloudMarkSeen(ts); if(window._migrationChanged){window._migrationChanged=false; cloudQueue();}
+ cloudPulled=true;
+ const localEmpty=!S.prospects||!S.prospects.length;
+ const cloudHasProspects=Array.isArray(row.data.prospects)&&row.data.prospects.length>0;
+ /* Prefer cloud when this device has no leads: an empty local copy must
+    never block or overwrite the real cloud CRM. */
+ const preferCloud=localEmpty&&cloudHasProspects;
+ if(ts&&cloudSeenAt&&ts<=cloudSeenAt&&!preferCloud)return false; /* already seen / own echo */
+ if(cloudLocalDirtyAt&&ts&&cloudLocalDirtyAt>ts&&!preferCloud){
+  /* This device changed after the cloud copy: keep local work, but rescue
+     any cloud-only leads/lists/sequences before re-syncing. */
+  const rescued=mergeProspectsInto(S,row.data.prospects)+mergeByIdInto(S,'leadLists',row.data.leadLists)+mergeByIdInto(S,'sequences',row.data.sequences);
+  if(rescued){ S.prospects.forEach(normalizeLead); persist(); render(); }
+  cloudMarkSeen(ts);
+  cloudNote('Cloud has older data than this device; keeping this device'+(rescued?(' and merged '+rescued+' cloud lead item(s)'):'')+', re-syncing');
+  cloudQueue(); return false; }
+ const localProspects=Array.isArray(S.prospects)?S.prospects:[];
+ const localLists=Array.isArray(S.leadLists)?S.leadLists:[];
+ const localSequences=Array.isArray(S.sequences)?S.sequences:[];
+ const firstSync=!cloudSeenAt;
+ const localNewer=!!(cloudLocalDirtyAt&&ts&&cloudLocalDirtyAt>ts);
+ S=normalize(row.data);
+ let merged=0;
+ if(!localEmpty){
+  /* Keep locally added leads the cloud has not seen yet (first sync, a
+     genuine local change, or created after the last cloud version seen).
+     Older local copies of cloud-deleted leads are not resurrected. */
+  const candidates=localProspects.filter(x=>firstSync||localNewer||(x.created&&cloudSeenAt&&String(x.created)>cloudSeenAt));
+  merged+=mergeProspectsInto(S,candidates);
+  if(firstSync||localNewer) merged+=mergeByIdInto(S,'leadLists',localLists)+mergeByIdInto(S,'sequences',localSequences);
+ }
+ if(merged)S.prospects.forEach(normalizeLead);
+ persist(); render(); cloudMarkSeen(ts);
+ const mig=window._migrationChanged; window._migrationChanged=false;
  cloudLocalDirtyAt=''; try{localStorage.removeItem('ssc_cloud_local_dirty_at');}catch(e){}
- cloudNote('Cloud '+(src==='live'?'updated live ':'loaded ')+new Date(ts||Date.now()).toLocaleTimeString()); return true; }
+ if(mig||merged)cloudQueue();
+ cloudNote('Cloud '+(src==='live'?'updated live ':'loaded ')+new Date(ts||Date.now()).toLocaleTimeString()+(merged?(' · merged '+merged+' local lead item(s)'):''));
+ return true; }
 async function cloudPull(){ const {data,error}=await sb.from('app_state').select('data,updated_at').eq('id','main').maybeSingle();
  if(error){cloudNote('Cloud sync error: '+error.message);return;}
+ cloudPulled=true;
  if(data&&data.data&&Object.keys(data.data).length){ if(!cloudApply(data,'pull')){ if(cloudLocalDirtyAt)await cloudPush(); else cloudNote('Cloud sync on, up to date'); } }
- else { await cloudPush(); } }
+ else { await cloudPush(); }
+ if(cloudPushPending){ cloudPushPending=false; if(cloudLocalDirtyAt)await cloudPush(); } }
 function cloudRealtime(){ if(!sb||cloudChannel)return;
  try{ cloudChannel=sb.channel('app_state_main')
   .on('postgres_changes',{event:'*',schema:'public',table:'app_state',filter:'id=eq.main'},
@@ -725,7 +781,7 @@ async function initCloud(){ try{ sb=window.supabase.createClient(SB_URL,SB_KEY);
  if(session){ await cloudSignedIn(session,btn); }
  else { cloudNote('Cloud sync: sign in once'); }
  btn.onclick=async()=>{ const {data:{session}}=await sb.auth.getSession();
-   if(session){ await cloudSignedIn(session,btn); await cloudPush(); return; }
+   if(session){ await cloudSignedIn(session,btn); return; } /* pull first; push only happens for genuine local changes */
    const email=prompt('Email for cloud sync:','storiesstudiosagency@gmail.com'); if(!email)return;
    const password=prompt('Password for cloud sync (leave blank to get an email sign-in link instead):');
    if(!password){ const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.href.split('#')[0]}});
@@ -822,7 +878,12 @@ function normalize(d) {
   d.email.industries = Object.assign({}, base.email.industries, d.email.industries || {});
   if (!Array.isArray(d.invest.log)) d.invest.log = [];
   d.proj.expenses.forEach(e => { if (!e.freq) e.freq = 'monthly'; });
-  if (runMigrations(d)) { window._migrationChanged = true; try { cloudMarkDirty(); } catch(e) { try{localStorage.setItem('ssc_cloud_local_dirty_at', new Date().toISOString());}catch(_){} } }
+  if (runMigrations(d)) { window._migrationChanged = true;
+    /* Do NOT mark dirty before the first cloud pull: a fresh migration
+       timestamp made stale local data look newer than the cloud and the
+       pull then overwrote cloud leads. After a pull, cloudApply queues a
+       push of the migrated cloud data itself. */
+    try { if (cloudPulled) cloudMarkDirty(); } catch(e) {} }
   if (!Array.isArray(d.meta.dismissedTpl)) d.meta.dismissedTpl = [];
   d.prospects.forEach(normalizeLead);
   return d;
@@ -1793,10 +1854,10 @@ function viewLeads() {
     <div class="toolbar"><button class="btn" data-act="importCsv">Import CSV</button><button class="btn" data-act="leadExport">Export CSV</button><button class="btn" data-act="newLeadList">+ List</button><button class="btn btn-gold" data-act="newLead">+ Lead</button></div>
   </div>
   <div class="grid g4">
-    <div class="card stat"><div class="label">Total leads</div><div class="value">${S.prospects.length}</div><div class="hint">${fresh.length} new (${fresh.filter(isWebsiteLead).length} website) · ${S.prospects.filter(p => p.temperature === 'Cold').length} cold · ${S.prospects.filter(p => p.temperature === 'Warm').length} warm · ${S.prospects.filter(p => p.temperature === 'Hot').length} hot</div></div>
-    <div class="card stat"><div class="label">Responded</div><div class="value">${responded}</div><div class="hint">Follow up personally, sequences pause</div></div>
-    <div class="card stat"><div class="label">Emails due today</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.seq.nextDue < todayStr()).length} overdue</div></div>
-    <div class="card stat"><div class="label">Lists</div><div class="value">${S.leadLists.length}</div><div class="hint">${S.prospects.filter(p => p.stage === 'Client').length} clients won</div></div>
+    <div class="card stat stat-click" data-act="leadStat" data-k="all" role="button" tabindex="0" title="Open All Leads"><div class="label">Total leads</div><div class="value">${S.prospects.length}</div><div class="hint">${fresh.length} new (${fresh.filter(isWebsiteLead).length} website) · ${S.prospects.filter(p => p.temperature === 'Cold').length} cold · ${S.prospects.filter(p => p.temperature === 'Warm').length} warm · ${S.prospects.filter(p => p.temperature === 'Hot').length} hot</div><div class="go">Open All Leads ›</div></div>
+    <div class="card stat stat-click" data-act="leadStat" data-k="responded" role="button" tabindex="0" title="Open responded leads"><div class="label">Responded</div><div class="value">${responded}</div><div class="hint">Follow up personally, sequences pause</div><div class="go">View responded ›</div></div>
+    <div class="card stat stat-click" data-act="leadStat" data-k="due" role="button" tabindex="0" title="Open Due Queue"><div class="label">Emails due today</div><div class="value">${due.length}</div><div class="hint">${due.filter(p => p.seq.nextDue < todayStr()).length} overdue</div><div class="go">Open Due Queue ›</div></div>
+    <div class="card stat stat-click" data-act="leadStat" data-k="lists" role="button" tabindex="0" title="Open Lists"><div class="label">Lists</div><div class="value">${S.leadLists.length}</div><div class="hint">${S.prospects.filter(p => p.stage === 'Client').length} clients won</div><div class="go">Open Lists ›</div></div>
   </div>
   <div class="card mt">
     <div class="card-head"><div class="seg">${tabs.map(([k, l]) => `<button data-act="leadTab" data-k="${k}" class="${f.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -2866,6 +2927,13 @@ const ACTIONS = {
   editTpl: d => editTpl(d.id),
   newProspect: () => editProspect(null),
   leadTab: d => { UI.leads.tab = d.k; if (d.k !== 'lists') UI.leads.listId = ''; render(); },
+  leadStat: d => {
+    if (d.k === 'responded') Object.assign(UI.leads, {tab:'all', q:'', group:'', sub:'', temp:'', stage:'Responded', listId:''});
+    else if (d.k === 'due') Object.assign(UI.leads, {tab:'due', listId:''});
+    else if (d.k === 'lists') Object.assign(UI.leads, {tab:'lists', listId:''});
+    else Object.assign(UI.leads, {tab:'all', q:'', group:'', sub:'', temp:'', stage:'', listId:''});
+    render();
+  },
   leadFilterCat: d => { Object.assign(UI.leads, {tab:'all', group:d.group, sub:d.sub}); render(); },
   leadFilterStage: d => { Object.assign(UI.leads, {tab:'all', stage:d.k}); render(); },
   leadFilterTemp: d => { Object.assign(UI.leads, {tab:'all', temp:d.k}); render(); },
@@ -3005,7 +3073,7 @@ updateProjOutputs = function () {
   if (m != null) { const n = $(`input[data-month="${m}"]`); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }
 };
 $('#importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ''; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#confirm').classList.contains('open')) $('#confirmNo').click(); else if ($('#modal').classList.contains('open')) closeModal(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.act === 'leadStat') { e.preventDefault(); e.target.click(); return; } if (e.key === 'Escape') { if ($('#confirm').classList.contains('open')) $('#confirmNo').click(); else if ($('#modal').classList.contains('open')) closeModal(); } });
 $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* =========================================================
