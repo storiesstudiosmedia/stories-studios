@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stories-studios-v2';
-const ASSETS = ['/','/index.html','/manifest.json','/icon-192.jpg','/icon-512.jpg'];
+const CACHE_NAME = 'stories-studios-v3';
+const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
   self.skipWaiting();
@@ -17,6 +17,6 @@ self.addEventListener('fetch', event => {
         caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
       }
       return response;
-    }).catch(() => caches.match(event.request).then(c => c || caches.match('/index.html')))
+    }).catch(() => caches.match(event.request).then(c => c || caches.match('./index.html')))
   );
 });
