@@ -611,12 +611,12 @@ function cloudApply(row,src){ if(!row||!row.data||!Object.keys(row.data).length)
  const ts=row.updated_at||'';
  if(ts&&cloudSeenAt&&ts<=cloudSeenAt)return false; /* already seen / own echo */
  if(cloudLocalDirtyAt&&ts&&cloudLocalDirtyAt>ts){ cloudNote('Cloud has older data than this device; keeping this device and re-syncing'); cloudQueue(); return false; }
- S=normalize(row.data); persist(); render(); cloudMarkSeen(ts);
+ S=normalize(row.data); persist(); render(); cloudMarkSeen(ts); if(window._migrationChanged){window._migrationChanged=false; cloudQueue();}
  cloudLocalDirtyAt=''; try{localStorage.removeItem('ssc_cloud_local_dirty_at');}catch(e){}
  cloudNote('Cloud '+(src==='live'?'updated live ':'loaded ')+new Date(ts||Date.now()).toLocaleTimeString()); return true; }
 async function cloudPull(){ const {data,error}=await sb.from('app_state').select('data,updated_at').eq('id','main').maybeSingle();
  if(error){cloudNote('Cloud sync error: '+error.message);return;}
- if(data&&data.data&&Object.keys(data.data).length){ if(!cloudApply(data,'pull')&&!cloudLocalDirtyAt)cloudNote('Cloud sync on, up to date'); }
+ if(data&&data.data&&Object.keys(data.data).length){ if(!cloudApply(data,'pull')){ if(cloudLocalDirtyAt)await cloudPush(); else cloudNote('Cloud sync on, up to date'); } }
  else { await cloudPush(); } }
 function cloudRealtime(){ if(!sb||cloudChannel)return;
  try{ cloudChannel=sb.channel('app_state_main')
@@ -657,10 +657,10 @@ async function initCloud(){ try{ sb=window.supabase.createClient(SB_URL,SB_KEY);
 
 /* One-time data upgrades. Each runs once per browser, then is recorded in meta.migrations. */
 function runMigrations(d) {
-  const done = d.meta.migrations, now = new Date().toISOString();
+  const done = d.meta.migrations, now = new Date().toISOString(); let changed=false;
   if (!done.includes('2026-12-payroll')) {
-    if (!d.proj.expenses.some(e => e.tag === 'payroll')) d.proj.expenses.push({id:uid(), tag:'payroll', name:'Owner payroll (ADP cash required)', amt:416.07, freq:'biweekly'});
-    if (!d.proj.expenses.some(e => e.tag === 'adp')) d.proj.expenses.push({id:uid(), tag:'adp', name:'ADP processing fee', amt:85, freq:'biweekly'});
+    if (!done.includes('2026-12-payroll-hold') && !d.proj.expenses.some(e => e.tag === 'payroll')) d.proj.expenses.push({id:uid(), tag:'payroll', name:'Owner payroll (ADP cash required)', amt:416.07, freq:'biweekly'});
+    if (!done.includes('2026-12-payroll-hold') && !d.proj.expenses.some(e => e.tag === 'adp')) d.proj.expenses.push({id:uid(), tag:'adp', name:'ADP processing fee', amt:85, freq:'biweekly'});
     const ex = d.plan.find(x => x.id === 'expenses');
     if (ex && !/payroll/i.test(ex.content)) { ex.content += `\n\n## Payroll (every 2 weeks, via ADP)\n- Owner payroll cash required: $416.07 per run ($346.31 net deposit + $69.76 payroll taxes)\n- ADP processing: $85 per run\n- Monthly equivalent: about $1,086 (26 runs per year = $13,028/yr)\n- New fixed total: about $2,383/month; break-even about 6 shoots at $425`; ex.updated = now; }
     if (!d.plan.some(x => x.id === 'invest')) d.plan.push({id:'invest', title:'Investment Strategy', updated: now, content: INVEST_STRATEGY});
@@ -669,8 +669,18 @@ function runMigrations(d) {
       T('Open separate accounts: tax reserve, emergency fund, investing', 'Pay & Invest tells you how much goes into each every payroll.'),
       T('Confirm tax reserve % and entity setup with a CPA', 'Default is 25% of profit. Also ask which retirement account fits (ADP plan, Solo 401(k), SEP IRA).'),
       T('Price-check payroll processing', '$85 per run = $2,210/yr, about 20% of what the payroll itself costs. Compare single-employee payroll providers.'));
-    done.push('2026-12-payroll');
+    done.push('2026-12-payroll'); changed=true;
   }
+  /* Payroll on hold (Steven, Dec 29 2026): remove owner payroll + ADP fee
+     from expenses. Pay & Invest module/history stay; re-add later in
+     Projections or Pay & Invest settings when payroll resumes. */
+  if (!done.includes('2026-12-payroll-hold')) {
+    const before = d.proj.expenses.length;
+    d.proj.expenses = d.proj.expenses.filter(e => e.tag !== 'payroll' && e.tag !== 'adp');
+    if (d.proj.expenses.length !== before) changed = true;
+    done.push('2026-12-payroll-hold'); changed = true;
+  }
+  return changed;
 }
 
 /* Fill in any missing collections so older/imported data never crashes the UI */
@@ -690,7 +700,7 @@ function normalize(d) {
   d.email.industries = Object.assign({}, base.email.industries, d.email.industries || {});
   if (!Array.isArray(d.invest.log)) d.invest.log = [];
   d.proj.expenses.forEach(e => { if (!e.freq) e.freq = 'monthly'; });
-  runMigrations(d);
+  if (runMigrations(d)) { window._migrationChanged = true; try { cloudMarkDirty(); } catch(e) { try{localStorage.setItem('ssc_cloud_local_dirty_at', new Date().toISOString());}catch(_){} } }
   if (!Array.isArray(d.meta.dismissedTpl)) d.meta.dismissedTpl = [];
   d.prospects.forEach(p => { if (!Array.isArray(p.history)) p.history = []; if (!p.seq || typeof p.seq !== 'object') p.seq = {enrolled:false, step:0, nextDue:'', lastSent:''}; p.touch = Math.max(0, Math.min(SEQUENCE_LENGTH, num(p.touch))); });
   return d;
@@ -1254,7 +1264,7 @@ function updateProjOutputs() {
   if ($('#expEq')) $('#expEq').textContent = bw.length ? 'Every-2-weeks items in monthly terms (×26÷12): ' + bw.map(e => `${e.name} ${money(monthlyAmt(e))}`).join(' · ') + ` · Fixed total ${money(fixedTotal())}/mo` : '';
   $('#projOut').innerHTML = [
     ['Revenue', money(rev), `${P.shoots} × ${money(P.ticket)}`],
-    ['Total expenses', money(exp), `${money(fixedTotal())} fixed (incl. payroll) + ${money(P.adSpend)} ads`],
+    ['Total expenses', money(exp), `${money(fixedTotal())} fixed${payrollCost().cash||payrollCost().fee?' (incl. payroll)':''} + ${money(P.adSpend)} ads`],
     ['Profit', `<span class="${profit >= 0 ? 'pos' : 'neg'}">${money(profit)}</span>`, rev ? `${Math.round(profit / rev * 100)}% margin` : ''],
     ['Break-even', breakEvenShoots() + ' shoots', `${money(exp)} ÷ ${money(P.ticket)}`],
   ].map(([l, v, h]) => `<div class="stat"><div class="label">${l}</div><div class="value">${v}</div><div class="hint">${h}</div></div>`).join('');
@@ -2091,8 +2101,9 @@ function cycleRevenueAuto(check) {
   return {total: bk.reduce((a, b) => a + bookingTotal(b), 0), count: bk.length, from};
 }
 function payrollNote() {
+  const {cash, fee} = payrollCost(); if (!cash && !fee) return ''; /* payroll on hold */
   const d = nextCheckDate(); if (!d) return '';
-  const {cash, fee} = payrollCost(), days = daysBetween(todayStr(), d);
+  const days = daysBetween(todayStr(), d);
   return `<div class="note" style="margin-bottom:16px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
     <span><b>Next payroll ${days === 0 ? 'today' : 'in ' + days + ' day' + (days > 1 ? 's' : '')}</b> · ${fmtShort(d)} · ${money2(cash + fee)} needed in the ADP account (${money2(cash)} payroll + ${money2(fee)} fee)</span><a href="#invest">Pay & Invest</a></div>`;
 }
@@ -2111,7 +2122,7 @@ function viewInvest() {
   <div class="note" style="margin-bottom:16px">This is a savings system, not personal investment advice. I'm not a licensed advisor; confirm the tax % and account types with a CPA.</div>
   ${pctSum > 100 ? '<div class="warn" style="margin-bottom:16px">Emergency + goal + investing percentages add up to more than 100%. Fix in Settings.</div>' : ''}
   <div class="grid g4">
-    <div class="card stat"><div class="label">Next payroll</div><div class="value" style="font-size:20px">${fmtShort(nextCheckDate())}</div><div class="hint">${money2(perRun)} per run incl. ADP fee</div></div>
+    <div class="card stat"><div class="label">Next payroll</div><div class="value" style="font-size:20px">${fmtShort(nextCheckDate())}</div><div class="hint">${perRun?money2(perRun)+' per run incl. ADP fee':'Payroll on hold'}</div></div>
     <div class="card stat"><div class="label">Payroll cost / month</div><div class="value">${money(perRun * BIWEEKLY_TO_MONTH)}</div><div class="hint">${money(perRun * CYCLES_PER_YEAR)} per year (26 runs)</div></div>
     <div class="card stat"><div class="label">Emergency fund</div><div class="value">${money(bal.emergency)}</div>
       <div class="progress ${bal.emergency >= emT ? 'ok' : ''}"><div style="width:${emT ? Math.min(100, bal.emergency / emT * 100) : 0}%"></div></div><div class="hint">Target ${money(emT)} (${num(I.emergencyMonths)} months)</div></div>
@@ -2135,7 +2146,7 @@ function viewInvest() {
         <tr><td class="muted">Monthly equivalent (×26÷12)</td><td class="right muted">${money2(perRun * BIWEEKLY_TO_MONTH)}</td></tr>
       </tbody></table>
       ${cash ? `<p class="small mt ${fee / cash > 0.1 ? 'neg' : 'muted'}">The ADP fee is ${Math.round(fee / cash * 100)}% of the payroll it processes (${money(fee * CYCLES_PER_YEAR)}/yr).${fee / cash > 0.1 ? ' Worth price-checking other payroll providers.' : ''}</p>` : ''}
-      <p class="small muted">These two lines are in Projections → Fixed expenses (every 2 weeks), so break-even and profit already include them. Break-even is now <b>${breakEvenShoots()} shoots/month</b>.</p>
+      <p class="small muted">${perRun?'These two lines are in Projections → Fixed expenses (every 2 weeks), so break-even and profit already include them.':'Payroll is on hold: owner payroll and the ADP fee are removed from expenses. Re-add them in Settings above when payroll resumes.'} Break-even is now <b>${breakEvenShoots()} shoots/month</b>.</p>
     </div>
   </div>
 
@@ -2166,7 +2177,7 @@ function cycleBox() {
     <div class="field"><label>Revenue collected this cycle ($)</label><input type="number" min="0" step="0.01" data-inv-rev="${check}" value="${rev}"><small>Auto-filled from completed bookings; type the real number if different.</small></div>
     <table class="tbl mt"><tbody>
       ${row('Revenue in', r.revenue)}
-      ${row('− Operating costs (incl. payroll + ADP)', r.operating, 'Fixed + ad spend, per 2 weeks')}
+      ${row('− Operating costs'+(payrollCost().cash||payrollCost().fee?' (incl. payroll + ADP)':''), r.operating, 'Fixed + ad spend, per 2 weeks')}
       ${row('<b>Surplus</b>', r.surplus, '', r.surplus >= 0 ? 'pos' : 'neg')}
       ${r.surplus > 0 ? `
       ${row(`Tax reserve (${num(I.taxPct)}%)`, r.tax, 'Separate savings, never invested')}
@@ -2183,7 +2194,7 @@ function investProjection() {
     return `<tr><td class="nowrap">${m.label}</td><td class="right">${m.shoots}</td><td class="right">${money(m.rev)}</td><td class="right ${r.surplus >= 0 ? '' : 'neg'}">${money(r.surplus)}</td><td class="right">${money(r.tax)}</td><td class="right">${money(r.emergency)}</td>${num(S.invest.goalPct) ? `<td class="right">${money(r.goal)}</td>` : ''}<td class="right"><b>${money(r.invest)}</b><div class="small muted">${money(r.invest / BIWEEKLY_TO_MONTH)}/cycle</div></td><td class="right">${money(cum)}</td></tr>`;
   }).join('');
   return `<table class="tbl"><thead><tr><th>Month</th><th class="right">Shoots</th><th class="right">Revenue</th><th class="right">Surplus</th><th class="right">Tax</th><th class="right">Emergency</th>${num(S.invest.goalPct) ? `<th class="right">${esc(S.invest.goalName)}</th>` : ''}<th class="right">Invest</th><th class="right">Total invested</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small muted mt">Monthly surplus = revenue − all fixed costs (payroll included) − ad spend. Not counted: market returns, rush fees, and taxes beyond the reserve.</p>`;
+    <p class="small muted mt">Monthly surplus = revenue − all fixed costs${payrollCost().cash||payrollCost().fee?' (payroll included)':''} − ad spend. Not counted: market returns, rush fees, and taxes beyond the reserve.</p>`;
 }
 function investSettings() {
   const I = S.invest, {cash, fee} = payrollCost();
