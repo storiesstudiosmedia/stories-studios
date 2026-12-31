@@ -297,7 +297,7 @@ body{padding-top:calc(52px + env(safe-area-inset-top,0px))}
 #secondPanel{position:fixed;right:14px;top:calc(60px + env(safe-area-inset-top,0px));z-index:130;width:min(322px,92vw);background:var(--card);border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:14px;box-shadow:0 14px 40px rgba(16,24,40,.25);padding:14px;display:none}
 #secondPanel.open{display:block}
 #secondPanel .s-head{display:flex;gap:12px;align-items:center}
-#secondAvatarWrap{width:76px;height:76px;border-radius:50%;overflow:hidden;flex-shrink:0;border:2px solid var(--gold-l);background:#fff}
+#secondAvatarWrap{width:118px;height:118px;border-radius:50%;overflow:hidden;flex-shrink:0;border:3px solid var(--gold-l);background:#fff}
 #secondAvatarWrap img{width:100%;height:100%;object-fit:cover;display:block}
 #secondAvatarWrap.talking{animation:secondBob 0.9s ease-in-out infinite}
 @keyframes secondBob{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.04)}}
@@ -317,6 +317,19 @@ body{padding-top:calc(52px + env(safe-area-inset-top,0px))}
 #secondList .s-due{color:var(--muted);font-size:12px}
 .modal{z-index:135}
 #confirm{z-index:140}
+/* ===== Second call screen ===== */
+#secondPanel{width:min(340px,94vw)}
+.s-stage{text-align:center;padding:8px 0 2px}
+#secondAvatarWrap{margin:0 auto}
+#secondAvatarWrap.listening{animation:secondPulse 1.15s ease-out infinite}
+@keyframes secondPulse{0%{box-shadow:0 0 0 0 rgba(184,137,43,.45)}100%{box-shadow:0 0 0 20px rgba(184,137,43,0)}}
+#secondStatus{text-align:center;min-height:36px;margin:10px 0 0}
+#secondHeard{font-size:12px;color:var(--muted);font-style:italic;text-align:center;min-height:16px;margin:2px 0 0}
+#secondCall{display:flex;align-items:center;justify-content:center;margin:12px auto 0;width:78px;height:78px;border-radius:50%;border:3px solid var(--gold);background:var(--gold);color:#fff;font-size:34px;cursor:pointer;box-shadow:0 8px 22px rgba(16,24,40,.3);padding:0}
+#secondCall.incall{background:var(--red);border-color:var(--red)}
+#secondCall.listening{animation:secondBob 0.8s ease-in-out infinite}
+#secondCallLabel{text-align:center;font-size:12px;color:var(--muted);margin-top:6px}
+#secondBarMic.incall{background:var(--red);border-color:var(--red)}
 </style>
 </head>
 <body>
@@ -3323,27 +3336,31 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 
-<!-- ===== Second pilot: voice navigation panel (drops from the top bar) ===== -->
+<!-- ===== Second pilot: call panel (drops from the top bar) ===== -->
 
 <div id="secondPanel" role="dialog" aria-label="Second">
   <div class="s-head">
-    <div id="secondAvatarWrap"><img id="secondAvatarImg" src="" alt="Second"></div>
-    <div>
-      <h3>Second</h3>
-      <p id="secondStatus">Tap the mic and say: open Email 8x8</p>
-    </div>
+    <h3>Second</h3>
     <button id="secondClose" aria-label="Close Second">&times;</button>
   </div>
+  <div class="s-stage">
+    <div id="secondAvatarWrap"><img id="secondAvatarImg" src="" alt="Second"></div>
+    <p id="secondStatus">Tap the call button and talk to me.</p>
+    <p id="secondHeard"></p>
+    <button id="secondCall" aria-label="Call Second">&#127908;</button>
+    <div id="secondCallLabel">Call Second</div>
+  </div>
   <div id="secondRow">
-    <button id="secondMic" aria-label="Speak a command">&#127908;</button>
     <input id="secondInput" type="text" placeholder="Type a command: open leads" autocomplete="off">
     <button id="secondGo">Go</button>
   </div>
   <div id="secondList"></div>
-  <div id="secondHint">Say: open leads &middot; open bills &middot; mark a task complete &middot; what are my tasks today. Second never deletes anything.</div>
+  <div id="secondHint">Say: open leads &middot; create a task called &hellip; &middot; add an email sequence called &hellip; &middot; add a lead named &hellip; &middot; mark a task complete &middot; what are my tasks today. Second never deletes anything and never sends email.</div>
 </div>
 <script>
-/* ===== Second pilot: voice/text navigation only. No data is read or changed. ===== */
+/* ===== Second: voice call, navigation, and create actions (tasks, email sequences, leads).
+   Creates go through the app's own state + save() path. Second never deletes anything
+   and never sends email. ===== */
 (function(){
   var ROUTE_MAP = [
     ['email','Email 8\u00d78',['email 8x8','8x8','8 by 8','email campaign','email']],
@@ -3372,10 +3389,14 @@ if ('serviceWorker' in navigator) {
   var barMic = document.getElementById('secondBarMic');
   var panel = document.getElementById('secondPanel');
   var statusEl = document.getElementById('secondStatus');
+  var heardEl = document.getElementById('secondHeard');
   var avatarWrap = document.getElementById('secondAvatarWrap');
-  var micBtn = document.getElementById('secondMic');
+  var callBtn = document.getElementById('secondCall');
+  var callLabel = document.getElementById('secondCallLabel');
   var input = document.getElementById('secondInput');
+  var listEl = document.getElementById('secondList');
   function setStatus(t){ statusEl.textContent = t; }
+  function setHeard(t){ if (heardEl) heardEl.textContent = t; }
   function talk(ms){
     avatarWrap.classList.add('talking');
     setTimeout(function(){ avatarWrap.classList.remove('talking'); }, ms || 2400);
@@ -3390,6 +3411,22 @@ if ('serviceWorker' in navigator) {
       }
     } catch(e) {}
   }
+  function escHtml(x){ return String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function capFirst(s){ s = String(s || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function titleName(s){ return String(s || '').trim().split(/\s+/).map(function(w){ return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }).join(' '); }
+  function showList(items){
+    if (!items || !items.length) { listEl.classList.remove('open'); listEl.innerHTML = ''; return; }
+    listEl.innerHTML = items.map(function(x){ return '<div class="s-item">' + x + '</div>'; }).join('');
+    listEl.classList.add('open');
+  }
+  function hideList(){ showList(null); }
+  function navTo(route){
+    hideList();
+    if (typeof go === 'function') {
+      if (('#' + route) === location.hash && typeof render === 'function') render();
+      else go(route);
+    } else { location.hash = route; }
+  }
   function normalize(raw){
     var t = ' ' + String(raw || '').toLowerCase() + ' ';
     t = t.replace(/[^a-z0-9\u00d7 ]/g, ' ');
@@ -3399,14 +3436,6 @@ if ('serviceWorker' in navigator) {
     filler.forEach(function(f){ t = t.split(' ' + f + ' ').join(' '); });
     return t.replace(/\s+/g,' ').trim();
   }
-  var listEl = document.getElementById('secondList');
-  function showList(items){
-    if (!items || !items.length) { listEl.classList.remove('open'); listEl.innerHTML = ''; return; }
-    listEl.innerHTML = items.map(function(x){ return '<div class="s-item">' + x + '</div>'; }).join('');
-    listEl.classList.add('open');
-  }
-  function hideList(){ showList(null); }
-  function escHtml(x){ return String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function lightNorm(raw){
     var t = ' ' + String(raw || '').toLowerCase() + ' ';
     t = t.replace(/[^a-z0-9 ]/g, ' ');
@@ -3420,7 +3449,7 @@ if ('serviceWorker' in navigator) {
   function openTasks(){ return (typeof S !== 'undefined' && Array.isArray(S.tasks)) ? S.tasks.filter(function(t){ return t.status !== 'Done'; }) : []; }
   function showMyTasks(){
     var list = (typeof topTasks === 'function') ? topTasks(8) : openTasks().slice(0, 8);
-    if (typeof go === 'function') { if (location.hash === '#tasks' && typeof render === 'function') render(); else go('tasks'); }
+    navTo('tasks');
     if (!list.length) { setStatus('You have no open tasks right now.'); showList(null); talk(1200); return; }
     var today = (typeof todayStr === 'function') ? todayStr() : '';
     setStatus('Here are your open tasks:');
@@ -3445,7 +3474,7 @@ if ('serviceWorker' in navigator) {
       t.status = 'Done';
       t.completed = (typeof todayStr === 'function') ? todayStr() : '';
       if (typeof save === 'function') save('Task completed');
-      if (typeof go === 'function') { if (location.hash === '#tasks' && typeof render === 'function') render(); else go('tasks'); }
+      navTo('tasks');
       setStatus('Marked complete: ' + t.title);
       showList(null);
       talk(2600);
@@ -3462,11 +3491,77 @@ if ('serviceWorker' in navigator) {
     showList(open.slice(0, 6).map(function(t){ return escHtml(t.title); }));
     talk(1200);
   }
+  /* ---------- Create actions: same object shapes and save() path as the app's own forms ---------- */
+  function createTask(rawName){
+    var name = String(rawName || '').trim();
+    var due = '', dueLabel = '';
+    var dm = name.match(/^(.*?)\s+due\s+(today|tomorrow)$/);
+    if (dm) { name = dm[1].trim(); dueLabel = dm[2]; }
+    if (!name) { setStatus('What should I call the task? Say: create a task called Call the bank'); talk(1200); return; }
+    if (typeof S === 'undefined' || !Array.isArray(S.tasks) || typeof uid !== 'function') { setStatus('Tasks are not available right now.'); return; }
+    if (dueLabel) {
+      var today = (typeof todayStr === 'function') ? todayStr() : '';
+      due = dueLabel === 'today' ? today : ((typeof addDays === 'function') ? addDays(today, 1) : today);
+    }
+    var title = capFirst(name);
+    /* Same shape/defaults as editTask onSave for a new task. */
+    S.tasks.push({id:uid(), created:new Date().toISOString(), title:title, area:'Marketing', priority:'Medium', due:due, status:'To Do', notes:''});
+    if (typeof save === 'function') save('Task added');
+    navTo('tasks');
+    var msg = 'Created task: ' + title + (dueLabel ? ' (due ' + dueLabel + ')' : '');
+    setStatus(msg);
+    talk(2600);
+    speak(msg);
+  }
+  function createSequence(rawName){
+    var name = String(rawName || '').trim();
+    if (!name) { setStatus('What should I call the sequence? Say: add an email sequence called Follow Up'); talk(1200); return; }
+    if (typeof S === 'undefined' || !Array.isArray(S.sequences) || typeof uid !== 'function') { setStatus('Sequences are not available right now.'); return; }
+    var nice = titleName(name);
+    /* Same shape/defaults as editSequence onSave for a new sequence: one starter step,
+       Cold, cadence 7. Creating only: nobody is enrolled and nothing is sent. */
+    S.sequences.push({id:uid(), steps:[{subject:'Hi {{first_name}}', body:`Hi {{first_name}},\n\n\n\n{{signature}}`, imageUrl:'', ctaUrl:'', ctaLabel:'', contentUrl:'', contentLabel:''}], name:nice, temperature:'Cold', categoryGroup:'', subcategory:'', cadenceDays:7});
+    if (typeof save === 'function') save('Sequence saved');
+    if (typeof UI !== 'undefined' && UI.leads) UI.leads.tab = 'sequences';
+    navTo('leads');
+    var msg = 'Created email sequence: ' + nice;
+    setStatus(msg);
+    talk(2600);
+    speak(msg);
+  }
+  function createLead(rawName){
+    var name = String(rawName || '').trim();
+    if (!name) { setStatus('Who should I add? Say: add a lead named Smith Realty'); talk(1200); return; }
+    if (typeof S === 'undefined' || !Array.isArray(S.prospects) || typeof uid !== 'function' || typeof normalizeLead !== 'function' || typeof setLeadStage !== 'function') { setStatus('Leads are not available right now.'); return; }
+    var today = (typeof todayStr === 'function') ? todayStr() : '';
+    var nice = titleName(name);
+    /* Same defaults as editLead(null) values + onSave: business is the only required
+       field; normalizeLead/setLeadStage fill and validate the rest, stage New. */
+    var np = normalizeLead({id:uid(), history:[], seq:{enrolled:false, step:0, nextDue:'', lastSent:'', sequenceId:'', paused:false}, created:today, touch:0,
+      business:nice, contact:'', email:'', phone:'', categoryGroup:'DBPR', subcategory:'Real Estate Agents',
+      industry:(typeof SUB_TO_INDUSTRY !== 'undefined' && SUB_TO_INDUSTRY['Real Estate Agents']) || 'Real Estate',
+      temperature:'Cold', stage:'New', status:'New', source:'Second (voice)', tags:'', lastTouch:'', nextFollowUp:today, nextDue:today, address:'', licenseType:'', videoUrl:'', notes:'', listIds:[]});
+    setLeadStage(np, 'New');
+    S.prospects.push(np);
+    if (typeof save === 'function') save('Lead added');
+    if (typeof UI !== 'undefined' && UI.leads) UI.leads.tab = 'new';
+    navTo('leads');
+    var msg = 'Added lead: ' + nice;
+    setStatus(msg);
+    talk(2600);
+    speak(msg);
+  }
   function runCommand(raw){
     var lt = lightNorm(raw);
     if (/^(what are my tasks|show my tasks|show tasks|list my tasks|list tasks|my tasks)( today)?$/.test(lt) || lt.indexOf('tasks today') !== -1) { showMyTasks(); return; }
     var m = lt.match(/^mark (.+?) (complete|completed|done|off)$/) || lt.match(/^mark off (.+)$/) || lt.match(/^complete (.+)$/) || lt.match(/^check off (.+)$/) || lt.match(/^i finished (.+)$/) || lt.match(/^finished (.+)$/) || lt.match(/^done with (.+)$/) || lt.match(/^(.+?) is (done|complete|completed)$/);
     if (m) { markTaskComplete(m[1]); return; }
+    var tm = lt.match(/^(?:create|add|make|new)(?: a)? task(?: called| named| to)?\s*(.*)$/);
+    if (tm) { createTask(tm[1]); return; }
+    var sm = lt.match(/^(?:create|add|make|new)(?: an?)? (?:email )?sequence(?: called| named)?\s*(.*)$/);
+    if (sm) { createSequence(sm[1]); return; }
+    var lm = lt.match(/^(?:create|add|make|new)(?: a)? lead(?: named| called)?\s*(.*)$/);
+    if (lm) { createLead(lm[1]); return; }
     var t = normalize(raw);
     if (!t) { setStatus('Say or type a section, like: open leads'); return; }
     for (var i = 0; i < ROUTE_MAP.length; i++) {
@@ -3477,10 +3572,7 @@ if ('serviceWorker' in navigator) {
           setStatus('Opening ' + label);
           talk(2600);
           speak('Opening ' + label);
-          if (typeof go === 'function') {
-            if (('#' + route) === location.hash && typeof render === 'function') { render(); }
-            else { go(route); }
-          } else { location.hash = route; }
+          navTo(route);
           return;
         }
       }
@@ -3490,50 +3582,133 @@ if ('serviceWorker' in navigator) {
   }
   function togglePanel(force){
     var open = (typeof force === 'boolean') ? force : !panel.classList.contains('open');
+    if (!open && callActive) endCall();
     panel.classList.toggle('open', open);
     if (open) { talk(900); setTimeout(function(){ try{ input.focus(); }catch(e){} }, 60); }
     return open;
   }
+  /* ---------- Call mode: press to talk, Second keeps listening until you hang up ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recog = null, recogGot = false, recogStart = 0;
+  var callActive = false, tapMode = false, failCount = 0, watchTimer = null;
+  function synthBusy(){ try { return ('speechSynthesis' in window) && !!window.speechSynthesis.speaking; } catch(e){ return false; } }
+  function setMicUI(on){
+    callBtn.classList.toggle('listening', on);
+    barMic.classList.toggle('listening', on);
+    avatarWrap.classList.toggle('listening', on);
+  }
+  function setCallUI(){
+    callBtn.classList.toggle('incall', callActive);
+    callBtn.textContent = callActive ? '\u23f9' : '\uD83c\uDfa4';
+    callLabel.textContent = callActive ? 'End call' : (tapMode ? 'Tap to talk' : 'Call Second');
+    barMic.classList.toggle('incall', callActive);
+  }
+  function startWatch(){
+    stopWatch();
+    watchTimer = setInterval(function(){
+      if (callActive && !recog && !synthBusy()) listenOnce(false);
+    }, 350);
+  }
+  function stopWatch(){ if (watchTimer) { clearInterval(watchTimer); watchTimer = null; } }
+  function startCall(){
+    togglePanel(true);
+    if (!SR) { setStatus('Voice is not supported in this browser. Type a command below, like: open leads'); return; }
+    if (callActive) return;
+    tapMode = false;
+    callActive = true;
+    failCount = 0;
+    setCallUI();
+    setHeard('');
+    setStatus('Hi Steven, what do you need?');
+    speak('Hi Steven, what do you need?');
+    startWatch();
+  }
+  function endCall(msg){
+    callActive = false;
+    stopWatch();
+    if (recog) { try { recog.stop(); } catch(e) {} }
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch(e) {}
+    setMicUI(false);
+    setCallUI();
+    if (msg) setStatus(msg);
+  }
+  function fallbackToTap(){
+    callActive = false;
+    stopWatch();
+    tapMode = true;
+    if (recog) { try { recog.stop(); } catch(e) {} }
+    setMicUI(false);
+    setCallUI();
+    setStatus('This browser keeps stopping the mic, so let us do one command at a time. Tap the call button, say one thing, then tap again for the next command.');
+  }
+  function listenOnce(single){
+    if (recog || !SR) return;
+    try {
+      recog = new SR();
+      recogGot = false;
+      recog.continuous = false;
+      recog.interimResults = false;
+      recog.lang = 'en-US';
+      recog.onstart = function(){ recogStart = Date.now(); setMicUI(true); if (callActive) setStatus('Listening...'); };
+      recog.onresult = function(ev){
+        var said = '';
+        for (var i = 0; i < ev.results.length; i++) { if (ev.results[i][0]) said += ev.results[i][0].transcript; }
+        if (!said) return;
+        recogGot = true;
+        failCount = 0;
+        setHeard('You said: "' + said + '"');
+        input.value = said;
+        runCommand(said);
+      };
+      recog.onerror = function(ev){
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { endCall('Microphone is blocked. Allow the mic for this site, or type a command below.'); }
+        else if (ev.error === 'no-speech') { if (callActive) setStatus('Still here. Say a command when you are ready.'); }
+        else if (ev.error === 'aborted') { /* hanging up on purpose */ }
+        else if (callActive) setStatus('Voice had a hiccup (' + ev.error + '). Still listening...');
+      };
+      recog.onend = function(){
+        var quick = (Date.now() - recogStart) < 400;
+        var got = recogGot;
+        setMicUI(false);
+        recog = null;
+        recogGot = false;
+        if (callActive && !single) {
+          if (!got && quick) {
+            failCount++;
+            if (failCount >= 4) { fallbackToTap(); return; }
+          } else if (got) { failCount = 0; }
+        }
+      };
+      recog.start();
+    } catch(e) {
+      recog = null;
+      setMicUI(false);
+      if (callActive) fallbackToTap();
+      else setStatus('Voice is not available right now. Type a command below.');
+    }
+  }
+  function tapListen(){
+    togglePanel(true);
+    if (!SR) { setStatus('Voice is not supported in this browser. Type a command below, like: open leads'); return; }
+    if (recog) { try { recog.stop(); } catch(e) {} return; }
+    setStatus('Listening... say one command');
+    listenOnce(true);
+  }
   barAvatar.addEventListener('click', function(){ togglePanel(); });
   barName.addEventListener('click', function(){ togglePanel(); });
-  barMic.addEventListener('click', function(){ togglePanel(true); micBtn.click(); });
-  document.getElementById('secondClose').addEventListener('click', function(){ panel.classList.remove('open'); });
+  barMic.addEventListener('click', function(){
+    if (callActive) { endCall('Call ended. Tap the mic anytime.'); return; }
+    if (tapMode) { tapListen(); return; }
+    startCall();
+  });
+  callBtn.addEventListener('click', function(){
+    if (tapMode) { tapListen(); return; }
+    if (callActive) { endCall('Call ended. Tap the call button anytime.'); return; }
+    startCall();
+  });
+  document.getElementById('secondClose').addEventListener('click', function(){ endCall(); panel.classList.remove('open'); });
   document.getElementById('secondGo').addEventListener('click', function(){ runCommand(input.value); });
   input.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); runCommand(input.value); } });
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var recog = null;
-  if (!SR) {
-    micBtn.addEventListener('click', function(){
-      setStatus('Voice is not supported in this browser. Type a command below, like: open leads');
-    });
-  } else {
-    micBtn.addEventListener('click', function(){
-      if (recog) { try { recog.stop(); } catch(e) {} return; }
-      try {
-        recog = new SR();
-        recog.continuous = false;
-        recog.interimResults = false;
-        recog.lang = 'en-US';
-        recog.onstart = function(){ micBtn.classList.add('listening'); barMic.classList.add('listening'); setStatus('Listening... say: open Email 8x8'); };
-        recog.onresult = function(ev){
-          var said = '';
-          for (var i = 0; i < ev.results.length; i++) { if (ev.results[i][0]) said += ev.results[i][0].transcript; }
-          input.value = said;
-          runCommand(said);
-        };
-        recog.onerror = function(ev){
-          if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') setStatus('Microphone is blocked. Allow the mic, or type a command below.');
-          else if (ev.error === 'no-speech') setStatus('I did not hear anything. Tap the mic and try again, or type a command.');
-          else setStatus('Voice had a hiccup (' + ev.error + '). Type a command below.');
-        };
-        recog.onend = function(){ micBtn.classList.remove('listening'); barMic.classList.remove('listening'); recog = null; };
-        recog.start();
-      } catch(e) {
-        recog = null;
-        setStatus('Voice is not available right now. Type a command below.');
-      }
-    });
-  }
 })();
 </script>
 </body>
