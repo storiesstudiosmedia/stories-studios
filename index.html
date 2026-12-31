@@ -931,6 +931,21 @@ function runMigrations(d) {
     if (!d.billsDebt) d.billsDebt = defaultBillsDebt(); else ensureBillsDebt(d);
     done.push('2026-12-bills-debt'); changed = true;
   }
+  /* Joy debt update (Steven, Dec 31 2026): Joy gave $2,000 on Dec 31, 2026
+     to cover rent, and $2,000 earlier for a lens and something else. Both
+     added to her debt: $16,557 -> $20,557. Monthly stays $2,759.50; the
+     schedule for the added $4,000 is not yet decided. Only touches the
+     entry while it still shows the original $16,557 balance. */
+  if (!done.includes('2026-12-joy-debt-20557')) {
+    ensureBillsDebt(d);
+    const joy = d.billsDebt.debts.find(x => /joy/i.test(x.name || ''));
+    if (joy && Number(joy.balance) === 16557) {
+      joy.balance = 20557;
+      joy.notes = 'Joy invested $15,000. Original balance $16,557 (her $15,000 investment plus card interest/fees; studio balance on Discover plus three Credit One cards). Plus $2,000 given Dec 31, 2026 to cover rent. Plus $2,000 given earlier for a lens and something else. Total owed now $20,557. $2,759.50/month Jan-Jun 2027, no added interest, added on top of revenue target; that schedule covers the original $16,557, schedule for the added $4,000 is not yet decided. Set due day and bank/card.';
+      changed = true;
+    }
+    done.push('2026-12-joy-debt-20557'); changed = true;
+  }
   return changed;
 }
 
@@ -1011,7 +1026,7 @@ function defaultBillsDebt(){
    bill('Internet',60,'Known Dec 30. Set due date and bank/card.')],
   personal:[],
   debts:[
-   debt('Joy Guttenberg repayment','Person',16557,2759.50,'','Joy invested $15,000. Studio balance about $16,557 on Discover plus three Credit One cards. $2,759.50/month Jan-Jun 2027, no added interest, added on top of revenue target. Set due day and bank/card.'),
+   debt('Joy Guttenberg repayment','Person',20557,2759.50,'','Joy invested $15,000. Original balance $16,557 (her $15,000 investment plus card interest/fees; studio balance on Discover plus three Credit One cards). Plus $2,000 given Dec 31, 2026 to cover rent. Plus $2,000 given earlier for a lens and something else. Total owed now $20,557. $2,759.50/month Jan-Jun 2027, no added interest, added on top of revenue target; that schedule covers the original $16,557, schedule for the added $4,000 is not yet decided. Set due day and bank/card.'),
    debt('Paul, studio rent arrears','Person',2000,2000,'2026-12-30','Nov/Dec rent arrears due Dec 30, 2026. January rent $1,000 by Jan 6, 2027 is separate; edit here or add as a bill so it is not double counted.'),
    debt('Square Loans','Company',80.33,80.33,'2026-12-30','Minimum due Dec 30, 2026. Edit balance if Square shows more remaining.'),
    debt('Pawn','Company',1200,'','','About $1,200 in pawn as of Dec 23, 2026. Edit exact balance, due date, and bank/card.')]
